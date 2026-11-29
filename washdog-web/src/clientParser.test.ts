@@ -3,8 +3,7 @@ import {
   clientFromParsed,
   findDuplicateClient,
   normalizePhone,
-  parseClientMessage,
-} from "./clientParser";
+  parseClientMessage, sharedMessage } from "./clientParser";
 import type { Client } from "./data/types";
 
 describe("normalizePhone", () => {
@@ -247,5 +246,24 @@ describe("findDuplicateClient", () => {
         pet_name: "Toby",
       }),
     ).toBeUndefined();
+  });
+});
+
+describe("sharedMessage", () => {
+  it("lee el texto compartido desde Android", () => {
+    expect(sharedMessage("?text=Hola%20soy%20Ana%0APerro%3A%20Max")).toBe(
+      "Hola soy Ana\nPerro: Max",
+    );
+  });
+  it("lee el parámetro pegar del Atajo de iPhone", () => {
+    expect(sharedMessage("?pegar=Ana%20y%20Luna")).toBe("Ana y Luna");
+  });
+  it("no repite el texto cuando título y texto son iguales", () => {
+    expect(sharedMessage("?title=Hola&text=Hola")).toBe("Hola");
+  });
+  it("devuelve vacío sin parámetros y limita el tamaño", () => {
+    expect(sharedMessage("")).toBe("");
+    expect(sharedMessage("?utm_source=x")).toBe("");
+    expect(sharedMessage(`?pegar=${"a".repeat(9000)}`)).toHaveLength(4000);
   });
 });

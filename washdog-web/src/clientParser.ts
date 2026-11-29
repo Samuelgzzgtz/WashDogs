@@ -274,3 +274,18 @@ export function findDuplicateClient(
   const wanted = key(candidate);
   return clients.find((client) => key(client) === wanted);
 }
+
+/**
+ * Texto que llegó por "Compartir" (Android, Web Share Target) o por un enlace
+ * con `?pegar=` (Atajo de iPhone). Une título, texto y enlace sin repetir y lo
+ * limita a un tamaño razonable; vacío si no hay nada que registrar.
+ */
+export function sharedMessage(search: string): string {
+  const params = new URLSearchParams(search);
+  const parts: string[] = [];
+  for (const key of ["pegar", "text", "title", "url"]) {
+    const value = (params.get(key) ?? "").trim();
+    if (value && !parts.some((part) => part.includes(value))) parts.push(value);
+  }
+  return parts.join("\n").slice(0, 4000);
+}
