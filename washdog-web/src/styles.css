@@ -2222,3 +2222,11 @@ small {
     bottom: calc(66px + env(safe-area-inset-bottom));
   }
 }
+
+.charge-box {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
+}

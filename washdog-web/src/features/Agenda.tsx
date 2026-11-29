@@ -9,9 +9,9 @@ import {
   Repeat2,
   Trash2,
 } from 'lucide-react'
-import { Empty, Field, Modal } from '../components'
+import { Empty, Field, Modal, MoneyInput } from '../components'
 import { WeekSchedule } from './WeekSchedule'
-import type { Appointment, Snapshot } from '../data/types'
+import type { Appointment, PaymentMethod, Snapshot } from '../data/types'
 import { deleteRow, errorMessage, saveRow, useSave } from '../data/useData'
 import { supabase } from '../data/supabase'
 import {
@@ -234,6 +234,12 @@ export function Agenda({
     a: Appointment
     type: 'delete' | 'complete' | 'stop'
   } | null>(null)
+  // Al completar una cita se puede registrar el cobro en el mismo paso.
+  const [charge, setCharge] = useState<{
+    register: boolean
+    amount: string
+    method: PaymentMethod
+  }>({ register: true, amount: '', method: 'CASH' })
   const save = useSave(uid)
   const dayAppointments = data.appointments
     .filter((a) => a.date === date)
@@ -358,6 +364,12 @@ export function Agenda({
             }}
             onComplete={(a) => {
               save.reset()
+              const price = services.find(([name]) => name === a.service)?.[1]
+              setCharge({
+                register: true,
+                amount: price ? String(price) : '',
+                method: 'CASH',
+              })
               setAction({ a, type: 'complete' })
             }}
             onStop={(a) => {
@@ -410,11 +422,54 @@ export function Agenda({
           </p>
           <p>
             {action.type === 'complete'
-              ? 'Se actualizará la última visita del cliente. Registra el cobro en Ingresos.'
+              ? 'Se actualizará la última visita del cliente.'
               : action.type === 'stop'
                 ? 'Se eliminarán las citas pendientes de esta serie a partir de hoy. Las visitas completadas se conservarán.'
                 : 'Se eliminará esta cita de todos tus dispositivos.'}
           </p>
+          {action.type === 'complete' && (
+            <fieldset className="charge-box" disabled={save.isPending}>
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={charge.register}
+                  onChange={(event) =>
+                    setCharge({ ...charge, register: event.target.checked })
+                  }
+                />
+                Registrar el ingreso de este servicio
+              </label>
+              {charge.register && (
+                <>
+                  <Field label="Monto cobrado">
+                    <MoneyInput
+                      inputMode="decimal"
+                      value={charge.amount}
+                      onChange={(event) =>
+                        setCharge({ ...charge, amount: event.target.value })
+                      }
+                    />
+                  </Field>
+                  <Field label="Forma de pago">
+                    <select
+                      value={charge.method}
+                      onChange={(event) =>
+                        setCharge({
+                          ...charge,
+                          method: event.target.value as PaymentMethod,
+                        })
+                      }
+                    >
+                      <option value="CASH">Efectivo</option>
+                      <option value="TRANSFER">
+                        Transferencia (incluye tarjeta)
+                      </option>
+                    </select>
+                  </Field>
+                </>
+              )}
+            </fieldset>
+          )}
           {save.error && (
             <p className="error" role="alert">
               {errorMessage(save.error)}
@@ -436,12 +491,28 @@ export function Agenda({
                   async () => {
                     if (action.type === 'delete')
                       await deleteRow('appointments', action.a.id, uid)
-                    else if (action.type === 'complete')
+                    else if (action.type === 'complete') {
+                      const amount = Math.round(Number(charge.amount) * 100) / 100
+                      if (charge.register && !(amount > 0))
+                        throw new Error('Escribe cuánto cobraste o desmarca el ingreso.')
                       await saveRow('appointments', {
                         ...action.a,
                         status: 'DONE',
                         updated_at: new Date().toISOString(),
                       })
+                      if (charge.register)
+                        await saveRow('transactions', {
+                          id: crypto.randomUUID(),
+                          user_id: uid,
+                          type: 'IN',
+                          amount,
+                          concept: action.a.service || 'Baño',
+                          detail: `${action.a.pet_name} · ${action.a.client_name}`.trim(),
+                          date: `${isoDate()}T${new Date().toTimeString().slice(0, 5)}`,
+                          payment_method: charge.method,
+                          updated_at: new Date().toISOString(),
+                        })
+                    }
                     else {
                       const { error } = await supabase!.rpc(
                         'washdog_stop_series',
