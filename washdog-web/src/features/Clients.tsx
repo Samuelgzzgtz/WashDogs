@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ClipboardPaste,
   MessageCircle,
@@ -26,9 +26,26 @@ import {
 import { appointmentForSlot, slotLabel } from '../schedule'
 import { WeekSchedule, type PickedSlot } from './WeekSchedule'
 
-export function Clients({ data, uid }: { data: Snapshot; uid: string }) {
+export function Clients({
+  data,
+  uid,
+  sharedMessage = '',
+  clearShared,
+}: {
+  data: Snapshot
+  uid: string
+  sharedMessage?: string
+  clearShared?: () => void
+}) {
   const [search, setSearch] = useState('')
-  const [editing, setEditing] = useState<Client | 'new' | null>(null)
+  const [initialMessage, setInitialMessage] = useState(sharedMessage)
+  const [editing, setEditing] = useState<Client | 'new' | null>(
+    initialMessage ? 'new' : null,
+  )
+  useEffect(() => {
+    if (initialMessage) clearShared?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [deleting, setDeleting] = useState<Client | null>(null)
   const save = useSave(uid)
   const clients = data.clients
@@ -151,7 +168,11 @@ export function Clients({ data, uid }: { data: Snapshot; uid: string }) {
           clients={data.clients}
           appointments={data.appointments}
           uid={uid}
-          close={() => setEditing(null)}
+          initialMessage={editing === 'new' ? initialMessage : ''}
+          close={() => {
+            setEditing(null)
+            setInitialMessage('')
+          }}
         />
       )}
       {deleting && (
@@ -200,12 +221,14 @@ function ClientForm({
   clients,
   appointments,
   uid,
+  initialMessage = '',
   close,
 }: {
   client?: Client
   clients: Client[]
   appointments: Appointment[]
   uid: string
+  initialMessage?: string
   close: () => void
 }) {
   const save = useSave(uid)
@@ -222,7 +245,7 @@ function ClientForm({
   const [type, setType] = useState<Client['pet_type']>(
     client?.pet_type ?? 'DOG',
   )
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState(initialMessage)
   const [note, setNote] = useState('')
   const [slot, setSlot] = useState<PickedSlot | null>(null)
   const [weekDate, setWeekDate] = useState(isoDate())

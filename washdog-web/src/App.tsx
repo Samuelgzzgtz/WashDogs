@@ -32,6 +32,7 @@ import { Agenda } from "./features/Agenda";
 import { Bot } from "./features/Bot";
 import { useBot } from "./bot/useBot";
 import { Clients } from "./features/Clients";
+import { sharedMessage } from "./clientParser";
 import { Coins } from "./features/Coins";
 import { Goals } from "./features/Goals";
 import { Login } from "./features/Login";
@@ -74,7 +75,12 @@ export function App() {
 }
 
 function Workspace({ session }: { session: Session }) {
-  const [page, setPage] = useState<Page>(currentPage);
+  // Mensaje que llegó por "Compartir" o por un enlace con ?pegar=: se guarda
+  // aquí para que sobreviva al inicio de sesión y abre la ficha de nuevo cliente.
+  const [shared, setShared] = useState(() => sharedMessage(window.location.search));
+  const [page, setPage] = useState<Page>(() =>
+    shared ? "clientes" : currentPage(),
+  );
   const [newAppointment, setNewAppointment] = useState(false);
   const online = useOnline();
   const query = useData(session.user.id);
@@ -82,6 +88,11 @@ function Workspace({ session }: { session: Session }) {
   const pendingAlerts =
     bot.data?.alerts.filter((a) => a.status === "PENDING").length ?? 0;
   const queryClient = useQueryClient();
+  useEffect(() => {
+    if (shared) window.history.replaceState(null, "", "/#clientes");
+    // Solo al abrir: limpia la dirección para no repetir el mensaje al recargar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     const update = () => {
       setPage(currentPage());
@@ -190,7 +201,12 @@ function Workspace({ session }: { session: Session }) {
                 />
               )}
               {page === "clientes" && (
-                <Clients data={query.data} uid={session.user.id} />
+                <Clients
+                  data={query.data}
+                  uid={session.user.id}
+                  sharedMessage={shared}
+                  clearShared={() => setShared("")}
+                />
               )}
               {page === "reportes" && (
                 <Reports data={query.data} uid={session.user.id} />

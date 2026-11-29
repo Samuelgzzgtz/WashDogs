@@ -17,6 +17,11 @@ export default defineConfig({
         start_url: '/',
         scope: '/',
         display: 'standalone',
+        share_target: {
+          action: '/',
+          method: 'GET',
+          params: { title: 'title', text: 'text', url: 'url' },
+        },
         background_color: '#faf6f0',
         theme_color: '#2d4a3e',
         icons: [
