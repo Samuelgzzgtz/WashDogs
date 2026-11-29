@@ -275,6 +275,10 @@ export function findDuplicateClient(
   return clients.find((client) => key(client) === wanted);
 }
 
+/** Enlace `?portapapeles=1`: abre el alta de cliente y trata de leer lo copiado. */
+export const wantsClipboard = (search: string): boolean =>
+  new URLSearchParams(search).get("portapapeles") === "1";
+
 /**
  * Texto que llegó por "Compartir" (Android, Web Share Target) o por un enlace
  * con `?pegar=` (Atajo de iPhone). Une título, texto y enlace sin repetir y lo

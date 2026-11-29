@@ -32,7 +32,7 @@ import { Agenda } from "./features/Agenda";
 import { Bot } from "./features/Bot";
 import { useBot } from "./bot/useBot";
 import { Clients } from "./features/Clients";
-import { sharedMessage } from "./clientParser";
+import { sharedMessage, wantsClipboard } from "./clientParser";
 import { Goals } from "./features/Goals";
 import { Login } from "./features/Login";
 import { Balance, Reports, TransactionForm } from "./features/Reports";
@@ -77,8 +77,11 @@ function Workspace({ session }: { session: Session }) {
   // Mensaje que llegó por "Compartir" o por un enlace con ?pegar=: se guarda
   // aquí para que sobreviva al inicio de sesión y abre la ficha de nuevo cliente.
   const [shared, setShared] = useState(() => sharedMessage(window.location.search));
+  const [autoPaste, setAutoPaste] = useState(
+    () => !shared && wantsClipboard(window.location.search),
+  );
   const [page, setPage] = useState<Page>(() =>
-    shared ? "clientes" : currentPage(),
+    shared || autoPaste ? "clientes" : currentPage(),
   );
   const [newAppointment, setNewAppointment] = useState(false);
   const online = useOnline();
@@ -88,7 +91,8 @@ function Workspace({ session }: { session: Session }) {
     bot.data?.alerts.filter((a) => a.status === "PENDING").length ?? 0;
   const queryClient = useQueryClient();
   useEffect(() => {
-    if (shared) window.history.replaceState(null, "", "/#clientes");
+    if (shared || autoPaste)
+      window.history.replaceState(null, "", "/#clientes");
     // Solo al abrir: limpia la dirección para no repetir el mensaje al recargar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -204,7 +208,11 @@ function Workspace({ session }: { session: Session }) {
                   data={query.data}
                   uid={session.user.id}
                   sharedMessage={shared}
-                  clearShared={() => setShared("")}
+                  autoPaste={autoPaste}
+                  clearShared={() => {
+                    setShared("");
+                    setAutoPaste(false);
+                  }}
                 />
               )}
               {page === "reportes" && (

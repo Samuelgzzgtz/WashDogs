@@ -3,7 +3,7 @@ import {
   clientFromParsed,
   findDuplicateClient,
   normalizePhone,
-  parseClientMessage, sharedMessage } from "./clientParser";
+  parseClientMessage, sharedMessage, wantsClipboard } from "./clientParser";
 import type { Client } from "./data/types";
 
 describe("normalizePhone", () => {
@@ -265,5 +265,13 @@ describe("sharedMessage", () => {
     expect(sharedMessage("")).toBe("");
     expect(sharedMessage("?utm_source=x")).toBe("");
     expect(sharedMessage(`?pegar=${"a".repeat(9000)}`)).toHaveLength(4000);
+  });
+});
+
+describe("wantsClipboard", () => {
+  it("solo se activa con portapapeles=1", () => {
+    expect(wantsClipboard("?portapapeles=1")).toBe(true);
+    expect(wantsClipboard("?portapapeles=0")).toBe(false);
+    expect(wantsClipboard("")).toBe(false);
   });
 });
