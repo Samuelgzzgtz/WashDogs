@@ -170,17 +170,24 @@ export function visibleRows<T extends { id: string; updated_at: string }>(
   );
 }
 
-/** Clientes con `minDays` o más desde su última visita y sin cita pendiente. */
+/**
+ * Clientes sin cita pendiente cuya última visita fue hace `minDays` o más días.
+ * Con `beforeDays` el rango es exclusivo por arriba (por ejemplo 14 a 20 días),
+ * para que cada cliente aparezca en un solo grupo.
+ */
 export function clientsToRemind(
   clients: Client[],
   appointments: Appointment[],
   today = isoDate(),
   minDays = 30,
+  beforeDays?: number,
 ): Client[] {
   return clients.filter(
     (client) =>
       client.last_visit &&
       client.last_visit <= addDays(today, -minDays) &&
+      (beforeDays === undefined ||
+        client.last_visit > addDays(today, -beforeDays)) &&
       !appointments.some(
         (a) =>
           a.date >= today &&
