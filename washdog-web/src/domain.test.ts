@@ -213,6 +213,23 @@ describe("agenda y compatibilidad Android", () => {
       clientsToRemind([{ ...client, last_visit: "" }], [], "2026-10-23"),
     ).toEqual([]);
   });
+  it("separa los recordatorios por rangos sin repetir clientes", () => {
+    const hoy = "2026-10-23";
+    const dias = (n: number) => ({
+      ...client,
+      id: `c${n}`,
+      last_visit: `2026-10-${String(23 - n).padStart(2, "0")}`,
+    });
+    const todos = [dias(13), dias(14), dias(20), dias(21), dias(29)];
+    const ids = (min: number, antes?: number) =>
+      clientsToRemind(todos, [], hoy, min, antes).map((c) => c.id);
+    expect(ids(14, 21)).toEqual(["c14", "c20"]);
+    expect(ids(21, 30)).toEqual(["c21", "c29"]);
+    expect(ids(30)).toEqual([]);
+    expect(
+      clientsToRemind([{ ...client, last_visit: "2026-09-23" }], [], hoy, 30, undefined),
+    ).toHaveLength(1);
+  });
   it("permite elegir cuántos días sin visita cuentan para recordar", () => {
     const reciente = { ...client, last_visit: "2026-10-05" };
     expect(clientsToRemind([reciente], [], "2026-10-23")).toEqual([]);
