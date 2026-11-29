@@ -30,20 +30,23 @@ export function Clients({
   data,
   uid,
   sharedMessage = '',
+  autoPaste = false,
   clearShared,
 }: {
   data: Snapshot
   uid: string
   sharedMessage?: string
+  autoPaste?: boolean
   clearShared?: () => void
 }) {
   const [search, setSearch] = useState('')
   const [initialMessage, setInitialMessage] = useState(sharedMessage)
+  const [initialAuto, setInitialAuto] = useState(autoPaste)
   const [editing, setEditing] = useState<Client | 'new' | null>(
-    initialMessage ? 'new' : null,
+    initialMessage || initialAuto ? 'new' : null,
   )
   useEffect(() => {
-    if (initialMessage) clearShared?.()
+    if (initialMessage || initialAuto) clearShared?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const [deleting, setDeleting] = useState<Client | null>(null)
@@ -169,9 +172,11 @@ export function Clients({
           appointments={data.appointments}
           uid={uid}
           initialMessage={editing === 'new' ? initialMessage : ''}
+          autoPaste={editing === 'new' && initialAuto}
           close={() => {
             setEditing(null)
             setInitialMessage('')
+            setInitialAuto(false)
           }}
         />
       )}
@@ -222,6 +227,7 @@ function ClientForm({
   appointments,
   uid,
   initialMessage = '',
+  autoPaste = false,
   close,
 }: {
   client?: Client
@@ -229,6 +235,7 @@ function ClientForm({
   appointments: Appointment[]
   uid: string
   initialMessage?: string
+  autoPaste?: boolean
   close: () => void
 }) {
   const save = useSave(uid)
@@ -278,6 +285,12 @@ function ClientForm({
       setNote('No pude leer el portapapeles. Pega el mensaje en el cuadro.')
     }
   }
+  // Abierto con ?portapapeles=1: intenta leer lo copiado; si el navegador pide
+  // un toque, queda el botón "Pegar del portapapeles".
+  useEffect(() => {
+    if (autoPaste && !client) void pasteFromClipboard()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const saveClient = (row: Client) => {
     setNote('')
     const appointment = slot

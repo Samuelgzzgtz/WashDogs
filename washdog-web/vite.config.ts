@@ -17,6 +17,14 @@ export default defineConfig({
         start_url: '/',
         scope: '/',
         display: 'standalone',
+        shortcuts: [
+          {
+            name: 'Registrar cliente copiado',
+            short_name: 'Registrar',
+            description: 'Abre un cliente nuevo con el mensaje que copiaste',
+            url: '/?portapapeles=1',
+          },
+        ],
         share_target: {
           action: '/',
           method: 'GET',
