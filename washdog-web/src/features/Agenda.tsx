@@ -131,17 +131,28 @@ export function AppointmentList({
   )
 }
 
+// Rangos que no se traslapan: cada cliente aparece en un solo grupo.
 const REMIND_OPTIONS = [
-  { days: 14, label: '2 semanas' },
-  { days: 21, label: '3 semanas' },
-  { days: 30, label: '1 mes' },
+  { days: 14, before: 21, label: '2 semanas', range: 'entre 2 y 3 semanas' },
+  { days: 21, before: 30, label: '3 semanas', range: 'entre 3 semanas y 1 mes' },
+  { days: 30, before: undefined, label: '1 mes o más', range: '1 mes o más' },
 ] as const
 
 /** Clientes que llevan semanas sin bañar a su mascota, con un toque para invitarlos por WhatsApp. */
 function ClientsToRemind({ data }: { data: Snapshot }) {
   const [days, setDays] = useState<number>(14)
   const today = isoDate()
-  const clients = clientsToRemind(data.clients, data.appointments, today, days)
+  const option = REMIND_OPTIONS.find((o) => o.days === days)!
+  const countFor = (o: (typeof REMIND_OPTIONS)[number]) =>
+    clientsToRemind(data.clients, data.appointments, today, o.days, o.before)
+      .length
+  const clients = clientsToRemind(
+    data.clients,
+    data.appointments,
+    today,
+    option.days,
+    option.before,
+  )
     .slice()
     .sort((a, b) => a.last_visit.localeCompare(b.last_visit))
   return (
@@ -151,9 +162,8 @@ function ClientsToRemind({ data }: { data: Snapshot }) {
         <span>{clients.length}</span>
       </div>
       <p className="section-description">
-        Sin visita desde hace {REMIND_OPTIONS.find((o) => o.days === days)?.label}{' '}
-        o más y sin cita pendiente. Cada mensaje se manda con un toque, desde tu
-        WhatsApp.
+        Su última visita fue hace {option.range} y no tienen cita pendiente.
+        Cada mensaje se manda con un toque, desde tu WhatsApp.
       </p>
       <div
         className="view-toggle"
@@ -167,7 +177,7 @@ function ClientsToRemind({ data }: { data: Snapshot }) {
             aria-pressed={days === o.days}
             onClick={() => setDays(o.days)}
           >
-            {o.label}
+            {o.label} ({countFor(o)})
           </button>
         ))}
       </div>
