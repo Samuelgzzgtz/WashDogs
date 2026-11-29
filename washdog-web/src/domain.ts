@@ -257,6 +257,32 @@ export function incomeByPaymentMethod(
     );
 }
 
+/**
+ * Cuánto hay en efectivo y cuánto en transferencia/tarjeta hasta el cierre de
+ * `month`: ingresos menos gastos de cada método. Los movimientos sin método
+ * (los anteriores a que existiera el campo) van aparte en `unknown`.
+ */
+export function balanceByPaymentMethod(
+  transactions: Transaction[],
+  month: string,
+) {
+  return transactions
+    .filter((tx) => tx.date.slice(0, 7) <= month)
+    .reduce(
+      (total, tx) => {
+        const signed = tx.type === "IN" ? tx.amount : -tx.amount;
+        const key =
+          tx.payment_method === "CASH"
+            ? "cash"
+            : tx.payment_method === "TRANSFER"
+              ? "transfer"
+              : "unknown";
+        return { ...total, [key]: total[key] + signed };
+      },
+      { cash: 0, transfer: 0, unknown: 0 },
+    );
+}
+
 export function transactionsCsv(transactions: Transaction[]): string {
   const cell = (value: string | number) => {
     const text = String(value);

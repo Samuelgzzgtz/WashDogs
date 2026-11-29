@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   appointmentClient,
+  balanceByPaymentMethod,
   clientsToRemind,
   coinQuantities,
   coinTotals,
@@ -528,5 +529,39 @@ describe("método de pago", () => {
       now: new Date(2026, 10, 1, 9, 5),
     });
     expect(expense.payment_method).toBeNull();
+  });
+});
+
+describe("balanceByPaymentMethod", () => {
+  const tx = (
+    type: "IN" | "OUT",
+    amount: number,
+    payment_method: "CASH" | "TRANSFER" | null,
+    date = "2026-11-10T10:00",
+  ) => ({
+    id: `${type}${amount}${date}`,
+    user_id: "u",
+    type,
+    amount,
+    concept: "x",
+    detail: "",
+    date,
+    updated_at: "",
+    payment_method,
+  });
+  it("separa efectivo, transferencia y sin método, restando gastos", () => {
+    expect(
+      balanceByPaymentMethod(
+        [
+          tx("IN", 500, "CASH"),
+          tx("OUT", 120, "CASH"),
+          tx("IN", 300, "TRANSFER"),
+          tx("IN", 200, null),
+          tx("OUT", 50, null),
+          tx("IN", 999, "CASH", "2026-12-01T10:00"),
+        ],
+        "2026-11",
+      ),
+    ).toEqual({ cash: 380, transfer: 300, unknown: 150 });
   });
 });

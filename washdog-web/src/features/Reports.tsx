@@ -5,6 +5,7 @@ import { deleteRow, errorMessage, saveRow, useSave } from '../data/useData'
 import type { PaymentMethod, Snapshot, Transaction } from '../data/types'
 import {
   accountBalance,
+  balanceByPaymentMethod,
   incomeByPaymentMethod,
   isoDate,
   money,
@@ -29,6 +30,7 @@ export function Balance({ data, month }: { data: Snapshot; month: string }) {
   const opening = openingBalance(data.transactions, month)
   const monthBalance = accountBalance(data.transactions, month)
   const byMethod = incomeByPaymentMethod(data.transactions, month)
+  const held = balanceByPaymentMethod(data.transactions, month)
   const isCurrent = month === isoDate().slice(0, 7)
   return (
     <div className="balance">
@@ -37,6 +39,11 @@ export function Balance({ data, month }: { data: Snapshot; month: string }) {
         <strong>{money(opening + monthBalance)}</strong>
         <small className="balance-note">
           Saldo anterior {money(opening)} + este mes {money(monthBalance)}
+        </small>
+        <small className="balance-note">
+          En efectivo {money(held.cash)} · En transferencia/tarjeta{' '}
+          {money(held.transfer)}
+          {held.unknown !== 0 && <> · Sin método {money(held.unknown)}</>}
         </small>
         <small>MXN · {monthLabel(month)}</small>
       </div>
@@ -348,8 +355,8 @@ export function TransactionForm({
             detail: String(form.get('detail')).trim(),
             date: `${form.get('date')}T${new Date().toTimeString().slice(0, 5)}`,
             updated_at: new Date().toISOString(),
-            // Obligatorio solo en ingresos IN; los gastos OUT quedan NULL.
-            payment_method: type === 'IN' ? paymentMethod : null,
+            // Ingresos y gastos llevan método; los movimientos viejos quedan NULL.
+            payment_method: paymentMethod,
           }
           if (!Number.isFinite(row.amount) || row.amount <= 0 || !row.concept)
             return
@@ -392,8 +399,8 @@ export function TransactionForm({
               />
             </Field>
           )}
-          {type === 'IN' && (
-            <Field label="Método de pago">
+          {(
+            <Field label={type === 'IN' ? 'Método de pago' : 'Pagado con'}>
               <select
                 name="payment_method"
                 required
