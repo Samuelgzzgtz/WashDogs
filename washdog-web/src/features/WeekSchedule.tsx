@@ -28,6 +28,7 @@ export function WeekSchedule({
   onPick,
   onOpen,
   wide = false,
+  closedDays = [],
 }: {
   appointments: Appointment[]
   clients: Client[]
@@ -39,10 +40,12 @@ export function WeekSchedule({
   onOpen?: (appointment: Appointment) => void
   /** En pantallas anchas muestra los siete días en columnas. */
   wide?: boolean
+  /** Días en que no se trabaja. */
+  closedDays?: readonly string[]
 }) {
   const weekStart = mondayOf(date)
   const today = isoDate()
-  const days = weekSchedule(weekStart, appointments)
+  const days = weekSchedule(weekStart, appointments, undefined, closedDays)
   const busyButton = (a: Appointment, label: string, extra = false) => {
     const client = appointmentClient(a, clients)
     return (
@@ -102,7 +105,7 @@ export function WeekSchedule({
               <strong>{dayNumber(day.date)}</strong>
             </h3>
             {!day.cells.length && !day.extras.length && (
-              <p className="slot-none">Sin horario</p>
+              <p className="slot-none">{day.closed ? 'Cerrado' : 'Sin horario'}</p>
             )}
             {(day.cells.length > 0 || day.extras.length > 0) && (
             <div className="slots">

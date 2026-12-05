@@ -182,6 +182,7 @@ export function Clients({
       {editing && (
         <ClientForm
           client={editing === 'new' ? undefined : editing}
+          closedDays={data.closedDays}
           clients={data.clients}
           appointments={data.appointments}
           uid={uid}
@@ -244,6 +245,7 @@ export function ClientForm({
   autoPaste = false,
   initialSlot = null,
   replaceAppointmentId,
+  closedDays = [],
   onSaved,
   close,
 }: {
@@ -257,6 +259,8 @@ export function ClientForm({
   initialSlot?: PickedSlot | null
   /** Cita "apartada" sin cliente que esta cita nueva reemplaza (se borra antes de guardar). */
   replaceAppointmentId?: string
+  /** Días en que no se trabaja (no se ofrecen horarios). */
+  closedDays?: readonly string[]
   /** Se llama al guardar un cliente nuevo junto con su cita. */
   onSaved?: () => void
   close: () => void
@@ -569,6 +573,7 @@ export function ClientForm({
                   : 'Elige un horario para agendarlo, o guarda sin horario.'}
               </p>
               <WeekSchedule
+                closedDays={closedDays}
                 appointments={appointments}
                 clients={clients}
                 date={weekDate}

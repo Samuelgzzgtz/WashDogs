@@ -71,6 +71,8 @@ export type SlotCell = {
 };
 export type DaySchedule = {
   date: string;
+  /** El negocio no trabaja ese día (vacaciones, festivo): no hay horarios. */
+  closed: boolean;
   cells: SlotCell[];
   /** Citas del día que no caen en ningún horario de la tabla. */
   extras: Appointment[];
@@ -81,15 +83,18 @@ export function weekSchedule(
   weekStart: string,
   appointments: Appointment[],
   now = new Date(),
+  closedDays: readonly string[] = [],
 ): DaySchedule[] {
   return Array.from({ length: 7 }, (_, i) => {
     const date = addDays(weekStart, i);
     const day = appointments
       .filter((a) => a.date === date)
       .sort((a, b) => a.time.localeCompare(b.time));
-    const slots = slotsForDate(date);
+    const closed = closedDays.includes(date);
+    const slots = closed ? [] : slotsForDate(date);
     return {
       date,
+      closed,
       cells: slots.map((s) => ({
         date,
         slot: s,
@@ -163,13 +168,14 @@ export function monthSchedule(
   date: string,
   appointments: Appointment[],
   now = new Date(),
+  closedDays: readonly string[] = [],
 ): MonthDay[][] {
   const first = monthStart(date);
   const month = first.slice(0, 7);
   const weeks: MonthDay[][] = [];
   for (let start = mondayOf(first); start.slice(0, 7) <= month; start = addDays(start, 7)) {
     weeks.push(
-      weekSchedule(start, appointments, now).map((day) => ({
+      weekSchedule(start, appointments, now, closedDays).map((day) => ({
         ...day,
         inMonth: day.date.slice(0, 7) === month,
       })),

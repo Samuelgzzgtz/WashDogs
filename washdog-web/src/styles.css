@@ -2603,3 +2603,43 @@ small {
     min-width: 44px;
   }
 }
+
+/* ---------- Días cerrados ---------- */
+.month-day.day-off:not(.outside) {
+  background: repeating-linear-gradient(-45deg, #efede7, #efede7 6px, #e8e5dd 6px, #e8e5dd 12px);
+}
+.month-closed {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #7d837a;
+}
+@media (min-width: 760px) {
+  .month-closed {
+    font-size: 12px;
+  }
+}
+.closed-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  color: var(--muted);
+}
+.closed-chip {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #efede7;
+  color: #3f4a42;
+  font-size: 12px;
+  font-weight: 600;
+}
+.closed-chip::first-letter {
+  text-transform: uppercase;
+}

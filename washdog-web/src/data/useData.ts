@@ -14,7 +14,9 @@ export async function loadRows<T extends TableName>(
   const order =
     table === "user_settings"
       ? "user_id"
-      : table === "tombstones"
+      : table === "closed_days"
+        ? "date"
+        : table === "tombstones"
         ? "entity_id"
         : "id";
   for (let offset = 0; ;) {
@@ -47,6 +49,7 @@ export async function loadSnapshot(uid: string): Promise<Snapshot> {
     settings,
     tombstones,
     series,
+    closedDays,
   ] = await Promise.all([
     loadRows("clients", uid),
     loadRows("appointments", uid),
@@ -56,6 +59,8 @@ export async function loadSnapshot(uid: string): Promise<Snapshot> {
     loadRows("user_settings", uid),
     loadRows("tombstones", uid),
     loadRows("appointment_series", uid),
+    // Si la tabla aún no existe (migración sin aplicar), la app sigue funcionando.
+    loadRows("closed_days", uid).catch(() => []),
   ]);
   let visibleAppointments = visibleRows(
     appointments,
@@ -83,6 +88,7 @@ export async function loadSnapshot(uid: string): Promise<Snapshot> {
     goals: visibleRows(goals, tombstones, "goals"),
     coinCounts: visibleRows(coinCounts, tombstones, "coin_counts"),
     settings: settings[0] ?? defaultSettings(uid),
+    closedDays: closedDays.map((d) => d.date),
   };
 }
 
@@ -166,4 +172,13 @@ export function errorMessage(error: unknown): string {
     return "El cliente ya no está disponible. Conservamos el formulario; selecciona otro cliente.";
   if (message.includes("Sin conexión")) return message;
   return "No se pudo guardar en la nube. Tus cambios siguen en el formulario; vuelve a intentarlo.";
+}
+
+/** Cierra o abre un día (sin horarios en la app ni en la página de clientes). */
+export async function setDayClosed(uid: string, date: string, closed: boolean) {
+  if (!supabase) throw new Error("La app no está conectada.");
+  const { error } = closed
+    ? await supabase.from("closed_days").upsert({ user_id: uid, date, note: "", created_at: new Date().toISOString() })
+    : await supabase.from("closed_days").delete().eq("user_id", uid).eq("date", date);
+  if (error) throw error;
 }

@@ -14,6 +14,7 @@ const migration = [
   "20261114000100_bot_service_grants.sql",
   "20261114000200_bot_messages.sql",
   "20261128000000_payment_method.sql",
+  "20261205000000_closed_days.sql",
 ]
   .map((file) =>
     readFileSync(
@@ -723,5 +724,31 @@ describe("migración PostgreSQL y seguridad por usuario", () => {
     expect(
       (await db.query("select status from public.bot_alerts where id = 'a1'")).rows,
     ).toEqual([{ status: "PENDING" }]);
+  });
+});
+
+describe("días cerrados", () => {
+  it("cada cuenta ve y cambia solo sus días cerrados", async () => {
+    await asUser(owner);
+    await db.query("insert into public.closed_days(user_id,date) values ($1,'2026-12-24'),($1,'2026-12-25')", [owner]);
+    expect((await db.query("select date from public.closed_days order by date")).rows).toEqual([
+      { date: "2026-12-24" },
+      { date: "2026-12-25" },
+    ]);
+    await asUser(other);
+    expect((await db.query("select date from public.closed_days")).rows).toEqual([]);
+    await expect(
+      db.query("insert into public.closed_days(user_id,date) values ($1,'2026-12-31')", [owner]),
+    ).rejects.toThrow();
+    await asUser(owner);
+    await db.query("delete from public.closed_days where date = '2026-12-25'");
+    expect((await db.query("select date from public.closed_days")).rows).toEqual([{ date: "2026-12-24" }]);
+  });
+
+  it("rechaza fechas mal escritas", async () => {
+    await asUser(owner);
+    await expect(
+      db.query("insert into public.closed_days(user_id,date) values ($1,'24/12/2026')", [owner]),
+    ).rejects.toThrow();
   });
 });

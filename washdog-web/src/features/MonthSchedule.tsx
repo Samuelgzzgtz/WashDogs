@@ -35,7 +35,9 @@ export function MonthSchedule({
   onPick,
   onOpenDay,
   onOpenAppointment,
+  onDayMenu,
   requested = [],
+  closedDays = [],
 }: {
   appointments: Appointment[]
   clients: Client[]
@@ -46,11 +48,15 @@ export function MonthSchedule({
   onOpenDay?: (date: string) => void
   /** Si se da, tocar un horario ocupado abre esa cita en lugar del día. */
   onOpenAppointment?: (appointment: Appointment) => void
+  /** Si se da, tocar el número del día abre este menú (p. ej. cerrar el día). */
+  onDayMenu?: (date: string) => void
+  /** Días en que no se trabaja. */
+  closedDays?: readonly string[]
   /** Horarios que alguien pidió desde la página pública (se marcan en ámbar). */
   requested?: { date: string; time: string }[]
 }) {
   const today = isoDate()
-  const weeks = monthSchedule(date, appointments)
+  const weeks = monthSchedule(date, appointments, undefined, closedDays)
   const days = weeks.flat().filter((d) => d.inMonth)
   const free = days.reduce(
     (n, d) => n + d.cells.filter((c) => !c.appointment && !c.past).length,
@@ -103,12 +109,14 @@ export function MonthSchedule({
           <div className="month-row" role="row" key={week[0].date}>
             {week.map((day) => {
               const closed = !day.cells.length && !day.extras.length
+              const dayOff = day.closed && day.inMonth
               const classes = [
                 'month-day',
                 !day.inMonth && 'outside',
                 day.date === today && 'today',
                 day.date < today && 'past',
                 closed && 'closed',
+                dayOff && 'day-off',
               ]
                 .filter(Boolean)
                 .join(' ')
@@ -122,12 +130,15 @@ export function MonthSchedule({
                   <button
                     type="button"
                     className="month-day-number"
-                    disabled={!onOpenDay}
-                    onClick={() => onOpenDay?.(day.date)}
+                    disabled={!onOpenDay && !onDayMenu}
+                    onClick={() =>
+                      onDayMenu ? onDayMenu(day.date) : onOpenDay?.(day.date)
+                    }
                     aria-label={`Abrir ${longDay(day.date)}`}
                   >
                     {Number(day.date.slice(-2))}
                   </button>
+                  {dayOff && <span className="month-closed">Cerrado</span>}
                   {day.inMonth && (
                     <div className="month-slots">
                       {day.cells.map((cell) => {

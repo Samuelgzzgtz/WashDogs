@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown>;
-const state: { appointments: Row[]; alerts: Row[]; inserted: Row[]; pushes: number } = {
+const state: { appointments: Row[]; alerts: Row[]; closed: Row[]; inserted: Row[]; pushes: number } = {
   appointments: [],
+  closed: [],
   alerts: [],
   inserted: [],
   pushes: 0,
@@ -10,7 +11,8 @@ const state: { appointments: Row[]; alerts: Row[]; inserted: Row[]; pushes: numb
 
 /** Imitación mínima del cliente de Supabase: filtra con eq/gte y responde como PostgREST. */
 function table(name: string) {
-  const rows = () => (name === "appointments" ? state.appointments : state.alerts);
+  const rows = () =>
+    name === "appointments" ? state.appointments : name === "closed_days" ? state.closed : state.alerts;
   const filters: ((r: Row) => boolean)[] = [];
   let head = false;
   const query = {
@@ -56,6 +58,7 @@ describe("/api/horario", () => {
     process.env.BOT_OWNER_ID = "owner";
     state.appointments = [];
     state.alerts = [];
+    state.closed = [];
     state.inserted = [];
     state.pushes = 0;
   });
@@ -125,6 +128,15 @@ describe("/api/horario", () => {
     expect(past.slots.every((s: { free: boolean }) => !s.free)).toBe(true);
     expect(JSON.stringify(body)).not.toContain("Lola");
     expect(body.template).toContain("{fecha}");
+  });
+
+  it("un día cerrado no muestra horarios ni acepta solicitudes", async () => {
+    state.closed = [{ user_id: "owner", date: "2026-12-24" }];
+    const body = await (await GET(new Request("https://x/api/horario?mes=2026-12"))).json();
+    const eve = body.weeks.flat().find((d: { date: string }) => d.date === "2026-12-24");
+    expect(eve.slots).toEqual([]);
+    expect(await (await post({ date: "2026-12-24", time: "15:30" })).json()).toEqual({ ok: false, closed: true });
+    expect(state.inserted).toHaveLength(0);
   });
 
   it("con llave configurada, rechaza a quien no la manda", async () => {

@@ -110,6 +110,12 @@ export type PushSubscriptionRow = {
   user_agent: string;
   created_at: string;
 };
+export type ClosedDay = {
+  user_id: string;
+  date: string;
+  note: string;
+  created_at: string;
+};
 type Table<Row> = {
   Row: Row;
   Insert: Row;
@@ -130,6 +136,7 @@ export type Database = {
       bot_config: Table<BotConfigRow>;
       bot_alerts: Table<BotAlert>;
       push_subscriptions: Table<PushSubscriptionRow>;
+      closed_days: Table<ClosedDay>;
     };
     Views: { [_ in never]: never };
     Functions: {
@@ -149,6 +156,8 @@ export type Snapshot = {
   goals: Goal[];
   coinCounts: CoinCount[];
   settings: Settings;
+  /** Fechas ("AAAA-MM-DD") en que no se trabaja. */
+  closedDays?: string[];
 };
 export const defaultSettings = (user_id: string): Settings => ({
   user_id,

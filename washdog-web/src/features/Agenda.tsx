@@ -362,6 +362,7 @@ export function Agenda({
       </div>
       {view === 'mes' && (
         <MonthSchedule
+          closedDays={data.closedDays}
           appointments={data.appointments}
           clients={data.clients}
           date={date}
@@ -376,6 +377,7 @@ export function Agenda({
       {view === 'semana' && (
         <WeekSchedule
           wide
+          closedDays={data.closedDays}
           appointments={data.appointments}
           clients={data.clients}
           date={date}
@@ -505,6 +507,7 @@ export function Agenda({
       )}
       {newClient && (
         <ClientForm
+          closedDays={data.closedDays}
           clients={data.clients}
           appointments={data.appointments}
           uid={uid}
