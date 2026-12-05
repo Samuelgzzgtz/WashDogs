@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   appointmentClient,
+  balanceByPaymentMethod,
   clientsToRemind,
   coinQuantities,
   coinTotals,
@@ -16,8 +17,10 @@ import {
   goalContributionTransaction,
   goalPercent,
   goalRemaining,
+  incomeByPaymentMethod,
   missingAppointments,
   parseCoinQuantity,
+  paymentMethodLabel,
   recurringAppointments,
   totals,
   transactionsCsv,
@@ -69,6 +72,7 @@ const tx: Transaction = {
   detail: "",
   date: "2026-10-23T10:00",
   updated_at: "",
+  payment_method: "CASH",
 };
 
 describe("agenda y compatibilidad Android", () => {
@@ -374,6 +378,7 @@ describe("aportes a metas y cuenta principal", () => {
     detail: "",
     date,
     updated_at: "",
+    payment_method: null,
   });
   it("calcula el saldo del mes: ingresos menos gastos", () => {
     const rows = [
@@ -421,6 +426,7 @@ describe("cierre de caja y saldo arrastrado", () => {
     detail: "",
     date,
     updated_at: "",
+    payment_method: null,
   });
   const rows = [
     tx("IN", 1000, "2026-10-05T10:00"),
@@ -463,5 +469,99 @@ describe("cierre de caja y saldo arrastrado", () => {
       "2026-10",
     ]);
     expect(monthClosings([], "2026-11")).toEqual([]);
+  });
+});
+
+describe("método de pago", () => {
+  const tx = (
+    amount: number,
+    payment_method: Transaction["payment_method"],
+  ): Transaction => ({
+    id: `${amount}-${payment_method ?? "null"}`,
+    user_id: "u",
+    type: "IN",
+    amount,
+    concept: "Baño",
+    detail: "",
+    date: "2026-11-02T10:00",
+    updated_at: "",
+    payment_method,
+  });
+  it("desglosa ingresos por método sin cambiar el total", () => {
+    const rows = [tx(500, "CASH"), tx(300, "TRANSFER"), tx(200, null)];
+    expect(incomeByPaymentMethod(rows, "2026-11")).toEqual({
+      cash: 500,
+      transfer: 300,
+      unknown: 200,
+      total: 1000,
+    });
+    expect(incomeByPaymentMethod(rows, "2026-10")).toEqual({
+      cash: 0,
+      transfer: 0,
+      unknown: 0,
+      total: 0,
+    });
+    // Los gastos OUT no entran en el desglose de ingresos.
+    expect(
+      incomeByPaymentMethod(
+        [{ ...tx(400, "CASH"), type: "OUT" as const }],
+        "2026-11",
+      ),
+    ).toEqual({ cash: 0, transfer: 0, unknown: 0, total: 0 });
+  });
+  it("etiqueta efectivo, transferencia y sin método", () => {
+    expect(paymentMethodLabel("CASH")).toBe("Efectivo");
+    expect(paymentMethodLabel("TRANSFER")).toBe("Transferencia");
+    expect(paymentMethodLabel(null)).toBe("Sin método");
+  });
+  it("exporta el método en el CSV y marca sin método a las filas viejas", () => {
+    const csv = transactionsCsv([tx(500, "CASH"), tx(200, null)]);
+    expect(csv).toContain("Método");
+    expect(csv).toContain("Efectivo");
+    expect(csv).toContain("Sin método");
+  });
+  it("el aporte a meta no lleva método de pago", () => {
+    const expense = goalContributionTransaction({
+      id: "t1",
+      uid: "u",
+      goalName: "Insumos",
+      amount: 100,
+      now: new Date(2026, 10, 1, 9, 5),
+    });
+    expect(expense.payment_method).toBeNull();
+  });
+});
+
+describe("balanceByPaymentMethod", () => {
+  const tx = (
+    type: "IN" | "OUT",
+    amount: number,
+    payment_method: "CASH" | "TRANSFER" | null,
+    date = "2026-11-10T10:00",
+  ) => ({
+    id: `${type}${amount}${date}`,
+    user_id: "u",
+    type,
+    amount,
+    concept: "x",
+    detail: "",
+    date,
+    updated_at: "",
+    payment_method,
+  });
+  it("separa efectivo, transferencia y sin método, restando gastos", () => {
+    expect(
+      balanceByPaymentMethod(
+        [
+          tx("IN", 500, "CASH"),
+          tx("OUT", 120, "CASH"),
+          tx("IN", 300, "TRANSFER"),
+          tx("IN", 200, null),
+          tx("OUT", 50, null),
+          tx("IN", 999, "CASH", "2026-12-01T10:00"),
+        ],
+        "2026-11",
+      ),
+    ).toEqual({ cash: 380, transfer: 300, unknown: 150 });
   });
 });
