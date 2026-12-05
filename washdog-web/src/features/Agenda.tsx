@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  CalendarPlus,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -12,7 +13,17 @@ import {
 import { Empty, Field, Modal, MoneyInput } from '../components'
 import { WeekSchedule } from './WeekSchedule'
 import { MonthSchedule } from './MonthSchedule'
-import type { Appointment, PaymentMethod, Snapshot } from '../data/types'
+import { ClientPicker } from './ClientPicker'
+import { ClientForm } from './Clients'
+import type { PickedSlot } from './WeekSchedule'
+import { lastService } from '../quickBook'
+import { slotLabel } from '../schedule'
+import type {
+  Appointment,
+  Client,
+  PaymentMethod,
+  Snapshot,
+} from '../data/types'
 import { deleteRow, errorMessage, saveRow, useSave } from '../data/useData'
 import { supabase } from '../data/supabase'
 import {
@@ -140,7 +151,13 @@ const REMIND_OPTIONS = [
 ] as const
 
 /** Clientes que llevan semanas sin bañar a su mascota, con un toque para invitarlos por WhatsApp. */
-function ClientsToRemind({ data }: { data: Snapshot }) {
+function ClientsToRemind({
+  data,
+  onSchedule,
+}: {
+  data: Snapshot
+  onSchedule: (client: Client) => void
+}) {
   const [days, setDays] = useState<number>(14)
   const today = isoDate()
   const option = REMIND_OPTIONS.find((o) => o.days === days)!
@@ -201,6 +218,13 @@ function ClientsToRemind({ data }: { data: Snapshot }) {
                   {readableDate(client.last_visit)}
                 </small>
               </div>
+              <button
+                className="icon-button"
+                aria-label={`Agendar otra vez a ${client.pet_name}`}
+                onClick={() => onSchedule(client)}
+              >
+                <CalendarPlus size={19} />
+              </button>
               {link ? (
                 <a
                   className="icon-button"
@@ -228,13 +252,31 @@ export function Agenda({
   data,
   uid,
   initialNew = false,
+  initialClientId,
 }: {
   data: Snapshot
   uid: string
   initialNew?: boolean
+  /** Cliente para "Agendar otra vez": se elige el horario y la cita sale con él. */
+  initialClientId?: string
 }) {
   const [date, setDate] = useState(isoDate())
   const [view, setView] = useState<'mes' | 'semana' | 'dia'>('mes')
+  // Cliente que espera horario ("Agendar otra vez") y alta de cliente nuevo desde una cita.
+  const [booking, setBooking] = useState<Client | null>(
+    () => data.clients.find((c) => c.id === initialClientId) ?? null,
+  )
+  const [bookingFor, setBookingFor] = useState<string | undefined>()
+  const [newClient, setNewClient] = useState<{ slot: PickedSlot | null } | null>(
+    null,
+  )
+  const pickSlot = ({ date: day, slot }: PickedSlot) => {
+    setDate(day)
+    setPreset({ time: slot.time, end: slot.end })
+    setBookingFor(booking?.id)
+    setBooking(null)
+    setEditing('new')
+  }
   const [preset, setPreset] = useState<{ time: string; end: string } | null>(
     null,
   )
@@ -270,6 +312,8 @@ export function Agenda({
           className="primary"
           onClick={() => {
             setPreset(null)
+            setBookingFor(booking?.id)
+            setBooking(null)
             setEditing('new')
           }}
         >
@@ -277,6 +321,22 @@ export function Agenda({
           Nueva cita
         </button>
       </div>
+      {booking && (
+        <div className="booking-banner" role="status">
+          <CalendarPlus size={18} aria-hidden="true" />
+          <p>
+            Agendando a <strong>{booking.pet_name}</strong> ·{' '}
+            {booking.owner_name}. Toca un horario libre.
+          </p>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => setBooking(null)}
+          >
+            Cancelar
+          </button>
+        </div>
+      )}
       <div className="view-toggle" role="group" aria-label="Vista de la agenda">
         <button
           type="button"
@@ -306,11 +366,7 @@ export function Agenda({
           clients={data.clients}
           date={date}
           onDateChange={setDate}
-          onPick={({ date: day, slot }) => {
-            setDate(day)
-            setPreset({ time: slot.time, end: slot.end })
-            setEditing('new')
-          }}
+          onPick={pickSlot}
           onOpenDay={(day) => {
             setDate(day)
             setView('dia')
@@ -324,11 +380,7 @@ export function Agenda({
           clients={data.clients}
           date={date}
           onDateChange={setDate}
-          onPick={({ date: day, slot }) => {
-            setDate(day)
-            setPreset({ time: slot.time, end: slot.end })
-            setEditing('new')
-          }}
+          onPick={pickSlot}
           onOpen={(a) => {
             setDate(a.date)
             setView('dia')
@@ -428,7 +480,14 @@ export function Agenda({
           )}
         </>
       )}
-      <ClientsToRemind data={data} />
+      <ClientsToRemind
+        data={data}
+        onSchedule={(client) => {
+          setBooking(client)
+          if (view === 'dia') setView('mes')
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        }}
+      />
       {editing && (
         <AppointmentForm
           data={data}
@@ -436,7 +495,21 @@ export function Agenda({
           date={date}
           preset={preset}
           appointment={editing === 'new' ? undefined : editing}
+          initialClientId={editing === 'new' ? bookingFor : undefined}
+          onNewClient={(slot) => {
+            setEditing(null)
+            setNewClient({ slot })
+          }}
           close={() => setEditing(null)}
+        />
+      )}
+      {newClient && (
+        <ClientForm
+          clients={data.clients}
+          appointments={data.appointments}
+          uid={uid}
+          initialSlot={newClient.slot}
+          close={() => setNewClient(null)}
         />
       )}
       {action && (
@@ -578,6 +651,8 @@ function AppointmentForm({
   date,
   preset,
   appointment,
+  initialClientId,
+  onNewClient,
   close,
 }: {
   data: Snapshot
@@ -585,6 +660,9 @@ function AppointmentForm({
   date: string
   preset?: { time: string; end: string } | null
   appointment?: Appointment
+  initialClientId?: string
+  /** Abre el alta de cliente pegando su mensaje, con el horario ya elegido. */
+  onNewClient?: (slot: PickedSlot | null) => void
   close: () => void
 }) {
   const [validation, setValidation] = useState('')
@@ -594,8 +672,15 @@ function AppointmentForm({
   )
   const save = useSave(uid)
   const linked = appointment && appointmentClient(appointment, data.clients)
-  const [clientId, setClientId] = useState(linked?.id ?? '')
+  const [clientId, setClientId] = useState(linked?.id ?? initialClientId ?? '')
   const client = data.clients.find((c) => c.id === clientId)
+  const serviceFor = (c: Client | undefined) =>
+    appointment?.service ??
+    (c && lastService(c, data.appointments)) ??
+    services[0][0]
+  const [service, setService] = useState(() => serviceFor(client))
+  // Con horario del calendario la fecha y las horas ya están puestas; se pueden cambiar.
+  const [editTime, setEditTime] = useState(!preset || Boolean(appointment))
   return (
     <Modal
       title={appointment ? 'Editar cita' : 'Una cita, una colita feliz'}
@@ -670,44 +755,89 @@ function AppointmentForm({
         }}
       >
         <fieldset disabled={save.isPending}>
-          <Field label="Mascota y cliente">
-            <select
-              name="client"
-              required
-              value={clientId}
-              onChange={(event) => setClientId(event.target.value)}
-            >
-              <option value="" disabled>
-                Selecciona un cliente
-              </option>
-              {clientId && !client && (
-                <option value={clientId} disabled>
-                  Cliente eliminado
+          {appointment ? (
+            <Field label="Mascota y cliente">
+              <select
+                name="client"
+                required
+                value={clientId}
+                onChange={(event) => setClientId(event.target.value)}
+              >
+                <option value="" disabled>
+                  Selecciona un cliente
                 </option>
-              )}
-              {[...data.clients]
-                .sort((a, b) => a.pet_name.localeCompare(b.pet_name, 'es'))
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.pet_name} · {c.owner_name}
+                {clientId && !client && (
+                  <option value={clientId} disabled>
+                    Cliente eliminado
                   </option>
-                ))}
-            </select>
-          </Field>
+                )}
+                {[...data.clients]
+                  .sort((a, b) => a.pet_name.localeCompare(b.pet_name, 'es'))
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.pet_name} · {c.owner_name}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+          ) : (
+            <div className="field">
+              <span>Mascota y cliente</span>
+              <ClientPicker
+                clients={data.clients}
+                appointments={data.appointments}
+                value={client}
+                onChange={(c) => {
+                  setClientId(c?.id ?? '')
+                  setService(serviceFor(c))
+                }}
+                onNewClient={
+                  onNewClient &&
+                  (() =>
+                    onNewClient(
+                      preset ? { date, slot: { time: preset.time, end: preset.end } } : null,
+                    ))
+                }
+              />
+            </div>
+          )}
           <Field label="Servicio">
             <select
               name="service"
-              defaultValue={appointment?.service ?? services[0][0]}
+              value={service}
+              onChange={(event) => setService(event.target.value)}
             >
               {appointment &&
                 !services.some(([name]) => name === appointment.service) && (
                   <option>{appointment.service}</option>
+                )}
+              {!appointment &&
+                !services.some(([name]) => name === service) && (
+                  <option>{service}</option>
                 )}
               {services.map(([name]) => (
                 <option key={name}>{name}</option>
               ))}
             </select>
           </Field>
+          {!editTime && preset && (
+            <div className="picked-time">
+              <div>
+                <strong>{readableDate(date)}</strong>
+                <small>
+                  {slotLabel(preset.time)} – {slotLabel(preset.end)}
+                </small>
+              </div>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setEditTime(true)}
+              >
+                Cambiar
+              </button>
+            </div>
+          )}
+          <div hidden={!editTime}>
           <Field label="Fecha">
             <input
               type="date"
@@ -733,6 +863,7 @@ function AppointmentForm({
                 defaultValue={appointment?.end_time || preset?.end || '10:00'}
               />
             </Field>
+          </div>
           </div>
           {!appointment && (
             <Field label="Repetir">
