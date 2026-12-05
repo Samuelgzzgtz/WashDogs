@@ -1,4 +1,4 @@
-import { dataUri, holly, isChristmas, lights, reindeerDog, santaDog, snowflake, star } from "./decor.js";
+import { dataUri, isChristmas, pine, snowflake, star } from "./decor.js";
 
 // Página pública de horarios de WashDog. Solo habla con /api/horario de este
 // mismo sitio; no conoce la app ni ningún dato de clientes.
@@ -54,18 +54,11 @@ function findSlot(date, time) {
 
 // Adornos de temporada (solo en diciembre). Posiciones en % para que se acomoden.
 const DECOR = [
-  ["lights", "lights"], ["santa", "santa"], ["reindeer", "reindeer"], ["holly", "holly"],
+  ["pine", "pine a"], ["pine", "pine b"],
   ["star", "star s1"], ["star", "star s2"], ["star", "star s3"], ["star", "star s4"],
   ["snow", "snow f1"], ["snow", "snow f2"], ["snow", "snow f3"], ["snow", "snow f4"], ["snow", "snow f5"], ["snow", "snow f6"],
 ];
-const art = {
-  star: dataUri(star()),
-  snow: dataUri(snowflake()),
-  santa: dataUri(santaDog()),
-  reindeer: dataUri(reindeerDog()),
-  holly: dataUri(holly()),
-  lights: dataUri(lights(1200)),
-};
+const art = { pine: dataUri(pine()), star: dataUri(star()), snow: dataUri(snowflake()) };
 let decorFor = null;
 function renderDecor() {
   const on = isChristmas(month);

@@ -1,15 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { ImageResponse } from "@vercel/og";
-import {
-  dataUri,
-  holly,
-  isChristmas,
-  lights,
-  reindeerDog,
-  santaDog,
-  snowflake,
-  star,
-} from "../public/decor.js";
+import { dataUri, isChristmas, pine, snowflake, star } from "../public/decor.js";
 
 /**
  * Imagen de portada al compartir el link (WhatsApp, Facebook…): el calendario
@@ -55,20 +46,21 @@ function monterreyMonth() {
 function decorations() {
   const snow = dataUri(snowflake());
   const gold = dataUri(star());
+  const branch = dataUri(pine());
   const at = (src, left, top, size, extra = {}) =>
     img(src, { position: "absolute", left, top, width: size, height: size, ...extra });
   return [
-    img(dataUri(lights(1200)), { position: "absolute", left: 0, top: 0, width: 1200, height: 44 }),
-    img(dataUri(santaDog()), { position: "absolute", left: 352, top: 46, width: 112, height: 131, transform: "rotate(-4deg)" }),
-    img(dataUri(reindeerDog()), { position: "absolute", left: 1074, top: 496, width: 108, height: 126 }),
-    img(dataUri(holly()), { position: "absolute", left: 462, top: 120, width: 58, height: 41, transform: "rotate(-10deg)" }),
-    at(gold, 680, 50, 24),
-    at(gold, 1150, 52, 20),
-    at(gold, 470, 60, 14),
-    at(snow, 1150, 170, 36),
-    at(snow, 2, 170, 32),
-    at(snow, 1160, 400, 28),
+    img(branch, { position: "absolute", left: 420, top: -6, width: 190, height: 119, transform: "rotate(-6deg)" }),
+    img(branch, { position: "absolute", left: 470, top: 70, width: 140, height: 88, transform: "scaleX(-1) rotate(-14deg)" }),
+    at(gold, 640, 22, 26),
+    at(gold, 1150, 18, 22),
+    at(gold, 400, 110, 16),
+    at(gold, 1170, 110, 14),
+    at(snow, 1148, 160, 40),
+    at(snow, 2, 150, 34),
+    at(snow, 1160, 420, 30),
     at(snow, 6, 470, 30),
+    at(snow, 370, 18, 24),
   ];
 }
 
@@ -88,8 +80,7 @@ export async function GET(request) {
   ]);
   const weeks = schedule?.weeks ?? [];
   const rows = Math.max(weeks.length, 5);
-  const xmas = isChristmas(month);
-  const gridTop = xmas ? 184 : 168;
+  const gridTop = 168;
   const gap = 7;
   const headH = 34;
   const rowH = Math.floor((H - gridTop - 14 - headH - gap * rows) / rows);
@@ -142,7 +133,8 @@ export async function GET(request) {
   const tree = box(
     { position: "relative", width: W, height: H, backgroundColor: BG, fontFamily: "Montserrat", flexDirection: "column", padding: "0 36px" },
     [
-      box({ alignItems: "center", justifyContent: "space-between", height: gridTop - 10, paddingTop: xmas ? 30 : 0 }, [
+      ...(isChristmas(month) ? decorations() : []),
+      box({ alignItems: "center", justifyContent: "space-between", height: gridTop - 10 }, [
         img(logoSrc, { width: 300, height: 104 }),
         text({ fontFamily: "DM Serif Display", fontSize: 96, color: INK, letterSpacing: -1 }, title),
       ]),
@@ -150,7 +142,6 @@ export async function GET(request) {
       box({ flexDirection: "column", gap }, weeks.length
         ? weeks.map((week) => box({ gap }, week.map(cell)))
         : [text({ fontSize: 26, color: INK, justifyContent: "center", marginTop: 120 }, "Toca para ver los horarios disponibles")]),
-      ...(xmas ? decorations() : []),
     ],
   );
 
