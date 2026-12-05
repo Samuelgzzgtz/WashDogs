@@ -155,11 +155,12 @@ export async function GET(request) {
     ],
   });
   // ImageResponse marca la imagen como "inmutable por un año"; aquí debe
-  // renovarse sola (WhatsApp guarda su vista previa; 10 minutos basta).
+  // renovarse sola cada 10 min. Mientras se regenera, la CDN entrega la anterior
+  // al instante: WhatsApp se rinde si la imagen tarda en llegar.
   return new Response(image.body, {
     headers: {
       "Content-Type": "image/png",
-      "Cache-Control": "public, max-age=0, s-maxage=600, stale-while-revalidate=1800",
+      "Cache-Control": "public, max-age=0, s-maxage=600, stale-while-revalidate=86400",
     },
   });
 }
