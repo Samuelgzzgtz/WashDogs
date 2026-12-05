@@ -18,3 +18,5 @@ Variables en Vercel (proyecto `horarios-washdog`, Root Directory `washdog-horari
 
 Los horarios de siempre, los ocupados y el número de WhatsApp vienen de la app
 (`washdog-web/api/horario.ts`); aquí no se duplica nada.
+
+Dirección pública: https://horarios-washdog.vercel.app
