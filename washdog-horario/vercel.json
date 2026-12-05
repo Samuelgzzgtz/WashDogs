@@ -38,6 +38,9 @@
     "api/og.js": {
       "includeFiles": "api/assets/**",
       "maxDuration": 15
+    },
+    "api/page.js": {
+      "includeFiles": "public/inicio.html"
     }
   },
   "rewrites": [
