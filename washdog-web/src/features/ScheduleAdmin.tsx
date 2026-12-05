@@ -104,7 +104,9 @@ function takenBy(alert: BotAlert, appointments: Appointment[]) {
  * descartar) y el calendario del mes para agendar o cancelar citas.
  */
 export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
-  const publicUrl = PUBLIC_SCHEDULE_URL
+  // Con la fecha al final, WhatsApp toma el link como nuevo cada día y vuelve a
+  // generar la vista previa con el calendario al día (no reusa la vieja).
+  const publicUrl = `${PUBLIC_SCHEDULE_URL}/?d=${isoDate()}`
   const bot = useBot(uid)
   const botSave = useBotSave(uid)
   const save = useSave(uid)
@@ -216,7 +218,7 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
             vivo y te piden el suyo por WhatsApp.
           </p>
           <a className="share-url" href={publicUrl} target="_blank" rel="noreferrer">
-            {publicUrl.replace(/^https?:\/\//, '')}
+            {PUBLIC_SCHEDULE_URL.replace(/^https?:\/\//, '')}
             <ExternalLink size={14} aria-hidden="true" />
           </a>
         </div>
