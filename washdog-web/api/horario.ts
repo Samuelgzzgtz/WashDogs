@@ -73,13 +73,17 @@ export async function GET(request: Request) {
   // Semanas completas que cubren el mes (6 días antes y después de sobra).
   const from = iso(new Date(y, m - 1, 1 - 6));
   const to = iso(new Date(y, m, 6));
-  const { data, error } = await db
-    .from("appointments")
-    .select("date,time,end_time")
-    .eq("user_id", owner)
-    .gte("date", from)
-    .lte("date", to);
+  const [{ data, error }, closedRes] = await Promise.all([
+    db
+      .from("appointments")
+      .select("date,time,end_time")
+      .eq("user_id", owner)
+      .gte("date", from)
+      .lte("date", to),
+    db.from("closed_days").select("date").eq("user_id", owner).gte("date", from).lte("date", to),
+  ]);
   if (error) return reply({ error: "No se pudo leer el horario." }, 502);
+  const closedDays = (closedRes.data ?? []).map((d) => String(d.date));
 
   const busy = (data ?? []).map((a) => ({
     date: String(a.date),
@@ -89,7 +93,7 @@ export async function GET(request: Request) {
   // monthSchedule compara con la hora local del servidor (UTC): se le pasa la hora
   // de Monterrey como si fuera UTC para que "ya pasó" sea correcto.
   const today = iso(now);
-  const weeks = monthSchedule(`${mes}-01`, busyAsAppointments(busy), now).map((week) =>
+  const weeks = monthSchedule(`${mes}-01`, busyAsAppointments(busy), now, closedDays).map((week) =>
     week.map((day) => ({
       date: day.date,
       inMonth: day.inMonth,
@@ -140,6 +144,13 @@ export async function POST(request: Request) {
   const limit = iso(new Date(todayMonterrey().getUTCFullYear(), todayMonterrey().getUTCMonth() + 4, 0));
   if (!slot || date < today || date > limit)
     return reply({ error: "Ese horario no existe." }, 400);
+
+  const { data: closed } = await db
+    .from("closed_days")
+    .select("date")
+    .eq("user_id", owner)
+    .eq("date", date);
+  if (closed?.length) return reply({ ok: false, closed: true });
 
   const { data: taken } = await db
     .from("appointments")

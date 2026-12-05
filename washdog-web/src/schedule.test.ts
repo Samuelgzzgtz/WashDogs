@@ -236,3 +236,20 @@ describe("horario por mes", () => {
     expect(slotShort("12:00")).toBe("12");
   });
 });
+
+describe("días cerrados", () => {
+  it("un día cerrado no tiene horarios y lo marca", () => {
+    const weeks = monthSchedule("2026-12-01", [], new Date("2026-12-01T00:00:00"), ["2026-12-24", "2026-12-25"]);
+    const days = weeks.flat();
+    const christmasEve = days.find((d) => d.date === "2026-12-24")!;
+    expect(christmasEve.closed).toBe(true);
+    expect(christmasEve.cells).toEqual([]);
+    expect(days.find((d) => d.date === "2026-12-23")!.closed).toBe(false);
+    expect(days.find((d) => d.date === "2026-12-23")!.cells.length).toBeGreaterThan(0);
+  });
+
+  it("si hay una cita en un día cerrado, se sigue viendo", () => {
+    const week = weekSchedule("2026-12-21", [appointment({ date: "2026-12-24", time: "15:30" })], new Date("2026-12-01T00:00:00"), ["2026-12-24"]);
+    expect(week[3].extras.map((a) => a.date)).toEqual(["2026-12-24"]);
+  });
+});

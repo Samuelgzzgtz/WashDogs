@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   Check,
   Copy,
+  CalendarOff,
   Lock,
   UserPlus,
   ExternalLink,
@@ -12,7 +13,13 @@ import {
   X,
 } from 'lucide-react'
 import type { Appointment, BotAlert, Snapshot } from '../data/types'
-import { deleteRow, errorMessage, saveRow, useSave } from '../data/useData'
+import {
+  deleteRow,
+  errorMessage,
+  saveRow,
+  setDayClosed,
+  useSave,
+} from '../data/useData'
 import { setAlertStatus, useBot, useBotSave } from '../bot/useBot'
 import { Empty, Modal } from '../components'
 import {
@@ -118,6 +125,9 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
   } | null>(null)
   const [opened, setOpened] = useState<Appointment | null>(null)
   const [completing, setCompleting] = useState<Appointment | null>(null)
+  const [dayMenu, setDayMenu] = useState<string | null>(null)
+  const closedDays = data.closedDays ?? []
+  const upcomingClosed = closedDays.filter((d) => d >= today).sort()
   const [confirmCancel, setConfirmCancel] = useState(false)
 
   const requests = (bot.data?.alerts ?? [])
@@ -309,9 +319,33 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
           <h2 id="calendario-admin">Calendario</h2>
         </div>
         <p className="section-description">
-          Toca un horario libre para agendar o una cita para verla o cancelarla.
+          Toca un horario libre para agendar, una cita para verla o cancelarla, y
+          el <strong>número del día</strong> para cerrarlo (vacaciones, festivos).
         </p>
+        {upcomingClosed.length > 0 && (
+          <div className="closed-chips" aria-label="Días cerrados">
+            <CalendarOff size={16} aria-hidden="true" />
+            {upcomingClosed.map((d) => (
+              <button
+                type="button"
+                key={d}
+                className="closed-chip"
+                onClick={() => {
+                  save.reset()
+                  setDayMenu(d)
+                }}
+              >
+                {longDate(d)}
+              </button>
+            ))}
+          </div>
+        )}
         <MonthSchedule
+          closedDays={closedDays}
+          onDayMenu={(d) => {
+            save.reset()
+            setDayMenu(d)
+          }}
           appointments={data.appointments}
           clients={data.clients}
           date={date}
@@ -365,6 +399,7 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
       )}
       {newClient && (
         <ClientForm
+          closedDays={closedDays}
           clients={data.clients}
           appointments={data.appointments}
           uid={uid}
@@ -455,6 +490,57 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
           </div>
         </Modal>
       )}
+      {dayMenu && (() => {
+        const isClosed = closedDays.includes(dayMenu)
+        const dayAppointments = data.appointments.filter((a) => a.date === dayMenu)
+        return (
+          <Modal
+            title={longDate(dayMenu).replace(/^./, (c) => c.toUpperCase())}
+            close={() => setDayMenu(null)}
+            busy={save.isPending}
+          >
+            <p>
+              {isClosed
+                ? 'Este día está cerrado: no aparecen horarios en la app ni en la página de clientes.'
+                : 'Al cerrarlo, sus horarios desaparecen de la app y de la página de clientes, y nadie lo puede pedir.'}
+            </p>
+            {!isClosed && dayAppointments.length > 0 && (
+              <p className="muted">
+                Ese día ya hay {dayAppointments.length}{' '}
+                {dayAppointments.length === 1 ? 'cita' : 'citas'}; no se borran.
+                Cancélalas aparte si hace falta.
+              </p>
+            )}
+            {save.error && (
+              <p className="error" role="alert">
+                {errorMessage(save.error)}
+              </p>
+            )}
+            <div className="form-actions">
+              <button type="button" className="secondary" onClick={() => setDayMenu(null)}>
+                Volver
+              </button>
+              <button
+                type="button"
+                className={isClosed ? 'primary' : 'primary destructive'}
+                disabled={save.isPending}
+                onClick={() =>
+                  save.mutate(() => setDayClosed(uid, dayMenu, !isClosed), {
+                    onSuccess: () => setDayMenu(null),
+                  })
+                }
+              >
+                <CalendarOff size={17} />
+                {save.isPending
+                  ? 'Guardando…'
+                  : isClosed
+                    ? 'Abrir este día'
+                    : 'Cerrar este día'}
+              </button>
+            </div>
+          </Modal>
+        )
+      })()}
     </>
   )
 }
