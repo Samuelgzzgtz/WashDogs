@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   appointmentForSlot,
   mondayOf,
+  monthSchedule,
+  monthStart,
+  shiftMonth,
+  slotShort,
   slotLabel,
   slotsForDate,
   weekSchedule,
@@ -190,5 +194,45 @@ describe("appointmentForSlot", () => {
       appointmentForSlot({ ...client, address: "", nervous: false }, picked, "u1", "a1")
         .notes,
     ).toBe("");
+  });
+});
+
+describe("horario por mes", () => {
+  it("cubre el mes en semanas completas de lunes a domingo", () => {
+    const weeks = monthSchedule("2026-12-17", [], new Date("2026-12-01T00:00:00"));
+    expect(weeks[0][0].date).toBe("2026-11-30");
+    expect(weeks.at(-1)!.at(-1)!.date).toBe("2027-01-03");
+    expect(weeks.every((w) => w.length === 7)).toBe(true);
+    expect(weeks.flat().filter((d) => d.inMonth)).toHaveLength(31);
+    expect(weeks[0][0].inMonth).toBe(false);
+    expect(weeks[0][1].inMonth).toBe(true);
+  });
+
+  it("marca ocupados los horarios con cita", () => {
+    const weeks = monthSchedule(
+      "2026-12-01",
+      [appointment({ date: "2026-12-07", time: "17:00", end_time: "18:30" })],
+      new Date("2026-12-01T00:00:00"),
+    );
+    const day = weeks.flat().find((d) => d.date === "2026-12-07")!;
+    expect(day.cells.map((c) => Boolean(c.appointment))).toEqual([false, true, false]);
+  });
+
+  it("empieza en lunes aunque el mes empiece en lunes", () => {
+    const weeks = monthSchedule("2027-02-10", []);
+    expect(weeks[0][0].date).toBe("2027-02-01");
+    expect(weeks).toHaveLength(4);
+  });
+
+  it("cambia de mes y de año", () => {
+    expect(shiftMonth("2026-12-17", 1)).toBe("2027-01-01");
+    expect(shiftMonth("2027-01-05", -1)).toBe("2026-12-01");
+    expect(monthStart("2026-12-17")).toBe("2026-12-01");
+  });
+
+  it("acorta las horas para que quepan", () => {
+    expect(slotShort("15:30")).toBe("3:30");
+    expect(slotShort("10:00")).toBe("10");
+    expect(slotShort("12:00")).toBe("12");
   });
 });

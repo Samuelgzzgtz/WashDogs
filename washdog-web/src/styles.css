@@ -2018,6 +2018,151 @@ small {
   color: #fff;
 }
 
+/* ---------- Agenda por mes ---------- */
+.month-schedule .date-toolbar {
+  margin-bottom: 8px;
+}
+.month-title {
+  font-size: 15px;
+  min-width: 140px;
+  text-align: center;
+}
+.month-title::first-letter {
+  text-transform: uppercase;
+}
+.month-summary {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.month-summary strong {
+  color: var(--green);
+}
+.month-grid {
+  display: grid;
+  gap: 4px;
+}
+.month-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.month-head span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+  padding: 2px 0;
+}
+.month-day {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  min-height: 72px;
+  padding: 4px 3px;
+  border-radius: 8px;
+  background: #f7f2ea;
+}
+.month-day.outside {
+  background: transparent;
+}
+.month-day.outside .month-day-number {
+  color: #c3c6bd;
+}
+.month-day.closed:not(.outside) {
+  background: #efede7;
+}
+.month-day-number {
+  align-self: flex-start;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 12px;
+  background: transparent;
+  color: #1f2a24;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.month-day-number:disabled {
+  cursor: default;
+}
+.month-day.today .month-day-number {
+  background: var(--green);
+  color: #fff;
+}
+.month-day.past:not(.today) .month-day-number {
+  color: #a4a89f;
+}
+.month-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.month-slot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 22px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: #e7efe9;
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.month-slot:not(:disabled):hover {
+  border-color: var(--green);
+}
+.month-slot.past {
+  background: #eeece6;
+  color: #a4a89f;
+}
+.month-slot.busy {
+  background: #fbeceb;
+  color: #8a2b25;
+}
+.month-slot.busy.extra {
+  background: #f2ede4;
+  color: #5b6b5f;
+}
+.month-slot.busy s {
+  flex: none;
+}
+.month-slot:disabled {
+  cursor: default;
+}
+.month-pet {
+  display: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+}
+@media (min-width: 760px) {
+  .month-grid,
+  .month-row {
+    gap: 6px;
+  }
+  .month-day {
+    min-height: 104px;
+    padding: 6px;
+  }
+  .month-slot {
+    min-height: 26px;
+    padding: 3px 6px;
+    font-size: 12px;
+  }
+  .month-pet {
+    display: inline;
+  }
+}
+
 /* ---------- Bot (secretario de WhatsApp) ---------- */
 .sidebar nav a,
 .bottom-nav a {

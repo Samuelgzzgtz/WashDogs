@@ -1,0 +1,192 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import type { Appointment, Client } from '../data/types'
+import { appointmentClient, isoDate } from '../domain'
+import {
+  monthSchedule,
+  shiftMonth,
+  slotLabel,
+  slotShort,
+} from '../schedule'
+import type { PickedSlot } from './WeekSchedule'
+
+const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+
+const monthTitle = (date: string) =>
+  new Date(`${date.slice(0, 7)}-01T12:00:00`).toLocaleDateString('es-MX', {
+    month: 'long',
+    year: 'numeric',
+  })
+const longDay = (date: string) =>
+  new Date(`${date}T12:00:00`).toLocaleDateString('es-MX', {
+    weekday: 'long',
+    day: 'numeric',
+  })
+
+/**
+ * Calendario del mes con los horarios de siempre: los ocupados salen tachados,
+ * igual que el horario que se manda a los clientes. Un horario libre abre una
+ * cita nueva (`onPick`); uno ocupado o el número del día abren ese día (`onOpenDay`).
+ */
+export function MonthSchedule({
+  appointments,
+  clients,
+  date,
+  onDateChange,
+  onPick,
+  onOpenDay,
+}: {
+  appointments: Appointment[]
+  clients: Client[]
+  /** Cualquier fecha del mes que se muestra. */
+  date: string
+  onDateChange: (date: string) => void
+  onPick?: (picked: PickedSlot) => void
+  onOpenDay?: (date: string) => void
+}) {
+  const today = isoDate()
+  const weeks = monthSchedule(date, appointments)
+  const days = weeks.flat().filter((d) => d.inMonth)
+  const free = days.reduce(
+    (n, d) => n + d.cells.filter((c) => !c.appointment && !c.past).length,
+    0,
+  )
+  const busy = days.reduce(
+    (n, d) => n + d.cells.filter((c) => c.appointment).length + d.extras.length,
+    0,
+  )
+  return (
+    <div className="month-schedule">
+      <div className="date-toolbar">
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Mes anterior"
+          onClick={() => onDateChange(shiftMonth(date, -1))}
+        >
+          <ChevronLeft />
+        </button>
+        <strong className="month-title">{monthTitle(date)}</strong>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Mes siguiente"
+          onClick={() => onDateChange(shiftMonth(date, 1))}
+        >
+          <ChevronRight />
+        </button>
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => onDateChange(today)}
+        >
+          Hoy
+        </button>
+      </div>
+      <p className="month-summary">
+        <strong>{free}</strong> horarios libres · <strong>{busy}</strong> citas
+      </p>
+      <div className="month-grid" role="grid" aria-label={monthTitle(date)}>
+        <div className="month-row month-head" role="row">
+          {WEEKDAYS.map((d) => (
+            <span role="columnheader" key={d}>
+              {d}
+            </span>
+          ))}
+        </div>
+        {weeks.map((week) => (
+          <div className="month-row" role="row" key={week[0].date}>
+            {week.map((day) => {
+              const closed = !day.cells.length && !day.extras.length
+              const classes = [
+                'month-day',
+                !day.inMonth && 'outside',
+                day.date === today && 'today',
+                day.date < today && 'past',
+                closed && 'closed',
+              ]
+                .filter(Boolean)
+                .join(' ')
+              return (
+                <div
+                  className={classes}
+                  role="gridcell"
+                  key={day.date}
+                  aria-label={longDay(day.date)}
+                >
+                  <button
+                    type="button"
+                    className="month-day-number"
+                    disabled={!onOpenDay}
+                    onClick={() => onOpenDay?.(day.date)}
+                    aria-label={`Abrir ${longDay(day.date)}`}
+                  >
+                    {Number(day.date.slice(-2))}
+                  </button>
+                  {day.inMonth && (
+                    <div className="month-slots">
+                      {day.cells.map((cell) => {
+                        const label = slotLabel(cell.slot.time)
+                        const a = cell.appointment
+                        if (a) {
+                          const pet =
+                            appointmentClient(a, clients)?.pet_name ?? a.pet_name
+                          return (
+                            <button
+                              type="button"
+                              key={cell.slot.time}
+                              className="month-slot busy"
+                              disabled={!onOpenDay}
+                              onClick={() => onOpenDay?.(day.date)}
+                              aria-label={`${label}, ocupado por ${pet}`}
+                              title={`${label} · ${pet}`}
+                            >
+                              <s>{slotShort(cell.slot.time)}</s>
+                              <span className="month-pet">{pet}</span>
+                            </button>
+                          )
+                        }
+                        return (
+                          <button
+                            type="button"
+                            key={cell.slot.time}
+                            className={`month-slot${cell.past ? ' past' : ''}`}
+                            disabled={!onPick || cell.past}
+                            onClick={() =>
+                              onPick?.({ date: day.date, slot: cell.slot })
+                            }
+                            aria-label={`${longDay(day.date)} a las ${label}, disponible`}
+                            title={label}
+                          >
+                            {slotShort(cell.slot.time)}
+                          </button>
+                        )
+                      })}
+                      {day.extras.map((a) => (
+                        <button
+                          type="button"
+                          key={a.id}
+                          className="month-slot busy extra"
+                          disabled={!onOpenDay}
+                          onClick={() => onOpenDay?.(day.date)}
+                          aria-label={`${slotLabel(a.time)}, cita fuera de horario`}
+                          title={`${slotLabel(a.time)} · ${a.pet_name}`}
+                        >
+                          <s>{slotShort(a.time)}</s>
+                          <span className="month-pet">{a.pet_name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+      <p className="slot-legend">
+        <span className="legend-dot free" /> Disponible
+        <span className="legend-dot busy" /> Ocupado
+      </p>
+    </div>
+  )
+}
