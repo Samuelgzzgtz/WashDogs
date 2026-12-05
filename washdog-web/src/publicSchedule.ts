@@ -5,7 +5,7 @@ import { slotLabel, type Slot } from "./schedule.js";
  * Dirección del sitio de horarios para clientes. Es un proyecto aparte
  * (carpeta washdog-horario/) para que los clientes nunca lleguen a la app.
  */
-export const PUBLIC_SCHEDULE_URL = "https://horarios-washdog.vercel.app";
+export const PUBLIC_SCHEDULE_URL = "https://horarios-washdog.vercel.app/agenda";
 
 /** Marca de las solicitudes que llegan desde la página pública (bot_alerts.customer_name). */
 export const PAGE_SOURCE = "Página de horarios";
