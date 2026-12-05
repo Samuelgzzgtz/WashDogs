@@ -243,6 +243,7 @@ export function ClientForm({
   initialMessage = '',
   autoPaste = false,
   initialSlot = null,
+  onSaved,
   close,
 }: {
   client?: Client
@@ -253,6 +254,8 @@ export function ClientForm({
   autoPaste?: boolean
   /** Horario ya elegido en la Agenda: la cita se guarda junto con el cliente. */
   initialSlot?: PickedSlot | null
+  /** Se llama al guardar un cliente nuevo junto con su cita. */
+  onSaved?: () => void
   close: () => void
 }) {
   const save = useSave(uid)
@@ -320,7 +323,12 @@ export function ClientForm({
         await saveRow('clients', row)
         if (appointment) await saveRow('appointments', appointment)
       },
-      { onSuccess: close },
+      {
+        onSuccess: () => {
+          if (appointment) onSaved?.()
+          close()
+        },
+      },
     )
   }
   const hasData = Boolean(ready) || (manual && !client)

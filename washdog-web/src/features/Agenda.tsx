@@ -645,7 +645,7 @@ export function Agenda({
   )
 }
 
-function AppointmentForm({
+export function AppointmentForm({
   data,
   uid,
   date,
@@ -653,6 +653,7 @@ function AppointmentForm({
   appointment,
   initialClientId,
   onNewClient,
+  onSaved,
   close,
 }: {
   data: Snapshot
@@ -663,6 +664,8 @@ function AppointmentForm({
   initialClientId?: string
   /** Abre el alta de cliente pegando su mensaje, con el horario ya elegido. */
   onNewClient?: (slot: PickedSlot | null) => void
+  /** Se llama cuando la cita quedó guardada (p. ej. para aceptar una solicitud). */
+  onSaved?: () => void
   close: () => void
 }) {
   const [validation, setValidation] = useState('')
@@ -750,7 +753,12 @@ function AppointmentForm({
               if (saved?.length !== rows.length)
                 throw new Error('WASHDOG_STALE')
             },
-            { onSuccess: close },
+            {
+              onSuccess: () => {
+                onSaved?.()
+                close()
+              },
+            },
           )
         }}
       >

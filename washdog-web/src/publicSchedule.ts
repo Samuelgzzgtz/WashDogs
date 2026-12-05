@@ -1,5 +1,22 @@
 import type { Appointment } from "./data/types";
-import { slotLabel, type Slot } from "./schedule";
+import { slotLabel, type Slot } from "./schedule.js";
+
+/** Marca de las solicitudes que llegan desde la página pública (bot_alerts.customer_name). */
+export const PAGE_SOURCE = "Página de horarios";
+
+/** Avisa al negocio que alguien pidió el horario. No bloquea ni falla si no hay red. */
+export function notifyRequest(date: string, time: string) {
+  try {
+    void fetch("/api/horario", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date, time }),
+      keepalive: true,
+    }).catch(() => undefined);
+  } catch {
+    // Sin red: el cliente igual manda su WhatsApp.
+  }
+}
 
 /** Horario ocupado tal como lo manda /api/horario: sin nombres ni datos del cliente. */
 export type BusySlot = { date: string; time: string; end: string };

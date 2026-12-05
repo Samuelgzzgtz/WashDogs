@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Bot as BotIcon,
+  CalendarCheck,
   CalendarDays,
   Cloud,
   Home,
@@ -32,6 +33,8 @@ import { Agenda } from "./features/Agenda";
 import { Bot } from "./features/Bot";
 import { useBot } from "./bot/useBot";
 import { Clients } from "./features/Clients";
+import { ScheduleAdmin } from "./features/ScheduleAdmin";
+import { PAGE_SOURCE } from "./publicSchedule";
 import { sharedMessage, wantsClipboard } from "./clientParser";
 import { Goals } from "./features/Goals";
 import { Login } from "./features/Login";
@@ -41,6 +44,7 @@ import { Settings } from "./features/Settings";
 const navigation = [
   ["inicio", "Inicio", Home],
   ["agenda", "Agenda", CalendarDays],
+  ["horario", "Horario", CalendarCheck],
   ["clientes", "Clientes", Users],
   ["reportes", "Cuentas", Wallet],
   ["bot", "Bot", BotIcon],
@@ -88,8 +92,15 @@ function Workspace({ session }: { session: Session }) {
   const online = useOnline();
   const query = useData(session.user.id);
   const bot = useBot(session.user.id);
+  // Las solicitudes de la página de horarios se cuentan en "Horario", no en "Bot".
   const pendingAlerts =
-    bot.data?.alerts.filter((a) => a.status === "PENDING").length ?? 0;
+    bot.data?.alerts.filter(
+      (a) => a.status === "PENDING" && a.customer_name !== PAGE_SOURCE,
+    ).length ?? 0;
+  const pendingRequests =
+    bot.data?.alerts.filter(
+      (a) => a.status === "PENDING" && a.customer_name === PAGE_SOURCE,
+    ).length ?? 0;
   const queryClient = useQueryClient();
   useEffect(() => {
     if (shared || autoPaste)
@@ -134,6 +145,9 @@ function Workspace({ session }: { session: Session }) {
               <span>{label}</span>
               {id === "bot" && pendingAlerts > 0 && (
                 <span className="nav-badge">{pendingAlerts}</span>
+              )}
+              {id === "horario" && pendingRequests > 0 && (
+                <span className="nav-badge">{pendingRequests}</span>
               )}
             </a>
           ))}
@@ -225,6 +239,9 @@ function Workspace({ session }: { session: Session }) {
                   }}
                 />
               )}
+              {page === "horario" && (
+                <ScheduleAdmin data={query.data} uid={session.user.id} />
+              )}
               {page === "reportes" && (
                 <Reports data={query.data} uid={session.user.id} />
               )}
@@ -256,6 +273,9 @@ function Workspace({ session }: { session: Session }) {
             <span>{label}</span>
             {id === "bot" && pendingAlerts > 0 && (
               <span className="nav-badge">{pendingAlerts}</span>
+            )}
+            {id === "horario" && pendingRequests > 0 && (
+              <span className="nav-badge">{pendingRequests}</span>
             )}
           </a>
         ))}

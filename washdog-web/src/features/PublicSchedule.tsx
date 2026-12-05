@@ -5,6 +5,7 @@ import { monthSchedule, shiftMonth, slotLabel, type Slot } from '../schedule'
 import {
   busyAsAppointments,
   longDate,
+  notifyRequest,
   requestLink,
   type BusySlot,
 } from '../publicSchedule'
@@ -233,6 +234,7 @@ export function PublicSchedule() {
             href={requestLink(phone, picked.date, picked.slot)}
             target="_blank"
             rel="noreferrer"
+            onClick={() => notifyRequest(picked.date, picked.slot.time)}
           >
             <MessageCircle size={19} />
             Pedir por WhatsApp

@@ -1,0 +1,369 @@
+import { useState } from 'react'
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  MessageCircle,
+  Share2,
+  Trash2,
+  X,
+} from 'lucide-react'
+import type { Appointment, BotAlert, Snapshot } from '../data/types'
+import { deleteRow, errorMessage, useSave } from '../data/useData'
+import { setAlertStatus, useBot, useBotSave } from '../bot/useBot'
+import { Empty, Modal } from '../components'
+import {
+  appointmentClient,
+  daysSince,
+  findConflict,
+  isoDate,
+  readableDate,
+  whatsapp,
+} from '../domain'
+import { slotLabel, slotsForDate } from '../schedule'
+import { PAGE_SOURCE, longDate } from '../publicSchedule'
+import { MonthSchedule } from './MonthSchedule'
+import { AppointmentForm } from './Agenda'
+import { ClientForm } from './Clients'
+import type { PickedSlot } from './WeekSchedule'
+
+const sinceLabel = (created: string) => {
+  const minutes = Math.round((Date.now() - new Date(created).getTime()) / 60000)
+  if (minutes < 1) return 'hace un momento'
+  if (minutes < 60) return `hace ${minutes} min`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `hace ${hours} h`
+  const days = daysSince(created.slice(0, 10), isoDate())
+  return `hace ${days} día${days === 1 ? '' : 's'}`
+}
+
+/** La cita que ya ocupa el horario pedido, si alguien lo agendó mientras tanto. */
+function takenBy(alert: BotAlert, appointments: Appointment[]) {
+  const slot = slotsForDate(alert.requested_date).find(
+    (s) => s.time === alert.requested_time,
+  )
+  if (!slot) return undefined
+  return findConflict(
+    {
+      id: `request-${alert.id}`,
+      user_id: alert.user_id,
+      client_id: '',
+      client_name: '',
+      pet_name: '',
+      service: '',
+      date: alert.requested_date,
+      time: slot.time,
+      end_time: slot.end,
+      status: 'SCHEDULED',
+      notes: '',
+      repeat_every_days: null,
+      series_id: null,
+      updated_at: '',
+    },
+    appointments,
+  )
+}
+
+/**
+ * Pantalla del negocio para la página pública de horarios: el link para
+ * mandar a los clientes, las solicitudes que llegan desde ahí (aceptar o
+ * descartar) y el calendario del mes para agendar o cancelar citas.
+ */
+export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
+  const publicUrl = `${window.location.origin}/horario`
+  const bot = useBot(uid)
+  const botSave = useBotSave(uid)
+  const save = useSave(uid)
+  const today = isoDate()
+  const [date, setDate] = useState(today)
+  const [copied, setCopied] = useState(false)
+  // Cita nueva desde una solicitud o desde un horario libre del calendario.
+  const [booking, setBooking] = useState<{
+    slot: PickedSlot
+    request?: BotAlert
+  } | null>(null)
+  const [newClient, setNewClient] = useState<{
+    slot: PickedSlot | null
+    request?: BotAlert
+  } | null>(null)
+  const [opened, setOpened] = useState<Appointment | null>(null)
+  const [confirmCancel, setConfirmCancel] = useState(false)
+
+  const requests = (bot.data?.alerts ?? [])
+    .filter((a) => a.customer_name === PAGE_SOURCE && a.status === 'PENDING')
+    .sort((a, b) =>
+      `${a.requested_date}${a.requested_time}`.localeCompare(
+        `${b.requested_date}${b.requested_time}`,
+      ),
+    )
+  const accept = (request?: BotAlert) => {
+    if (request) botSave.mutate(() => setAlertStatus(request, 'ACCEPTED'))
+  }
+  const dismiss = (request: BotAlert) =>
+    botSave.mutate(() => setAlertStatus(request, 'REJECTED'))
+  const slotOf = (request: BotAlert): PickedSlot | null => {
+    const slot = slotsForDate(request.requested_date).find(
+      (s) => s.time === request.requested_time,
+    )
+    return slot ? { date: request.requested_date, slot } : null
+  }
+
+  const share = async () => {
+    const text = `¡Hola! 🐶 Aquí puedes ver los horarios disponibles de WashDog y pedir el tuyo: ${publicUrl}`
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Horarios WashDog', text, url: publicUrl })
+        return
+      } catch {
+        // El usuario cerró el menú de compartir.
+        return
+      }
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank')
+  }
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(publicUrl)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  const openedClient = opened && appointmentClient(opened, data.clients)
+  const cancelNotice =
+    opened &&
+    openedClient &&
+    whatsapp(
+      openedClient.phone,
+      `Hola {{nombre}}, te escribimos de WashDog: tuvimos que cancelar la cita del {{fecha}} a las {{hora}}. ¿Te acomoda otro horario? Aquí ves los disponibles: ${publicUrl}`,
+      openedClient.owner_name,
+      readableDate(opened.date),
+      slotLabel(opened.time),
+    )
+
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <h1>Horario</h1>
+          <p>Lo que ven tus clientes y lo que te piden.</p>
+        </div>
+      </div>
+
+      <section className="share-card" aria-labelledby="pagina-clientes">
+        <div>
+          <h2 id="pagina-clientes">Página para clientes</h2>
+          <p>
+            Mándales este link en lugar de la imagen. Ven los horarios libres en
+            vivo y te piden el suyo por WhatsApp.
+          </p>
+          <a className="share-url" href={publicUrl} target="_blank" rel="noreferrer">
+            {publicUrl.replace(/^https?:\/\//, '')}
+            <ExternalLink size={14} aria-hidden="true" />
+          </a>
+        </div>
+        <div className="share-actions">
+          <button type="button" className="primary" onClick={share}>
+            <Share2 size={17} />
+            Compartir
+          </button>
+          <button type="button" className="secondary" onClick={copy}>
+            {copied ? <Check size={17} /> : <Copy size={17} />}
+            {copied ? 'Copiado' : 'Copiar link'}
+          </button>
+        </div>
+      </section>
+
+      <section aria-labelledby="solicitudes">
+        <div className="section-heading">
+          <h2 id="solicitudes">Solicitudes</h2>
+          <span>{requests.length}</span>
+        </div>
+        <p className="section-description">
+          Alguien tocó "Pedir por WhatsApp" en la página. El horario sigue libre
+          hasta que guardes la cita. Cuando llegue su mensaje, acéptala y pega
+          sus datos.
+        </p>
+        {bot.isError && (
+          <p className="error" role="alert">
+            No se pudieron cargar las solicitudes.
+          </p>
+        )}
+        {!requests.length ? (
+          <Empty>Sin solicitudes por ahora.</Empty>
+        ) : (
+          <div className="request-list">
+            {requests.map((r) => {
+              const taken = takenBy(r, data.appointments)
+              const past = r.requested_date < today
+              return (
+                <article className="request-row" key={r.id}>
+                  <div>
+                    <h3>{longDate(r.requested_date)}</h3>
+                    <p>{slotLabel(r.requested_time)}</p>
+                    <small>
+                      {taken
+                        ? `Ya lo ocupa ${taken.pet_name}`
+                        : past
+                          ? 'Ese día ya pasó'
+                          : `Pedido ${sinceLabel(r.created_at)}`}
+                    </small>
+                  </div>
+                  <div className="row-actions">
+                    {!taken && !past && slotOf(r) && (
+                      <button
+                        type="button"
+                        className="primary small"
+                        disabled={botSave.isPending}
+                        onClick={() => setBooking({ slot: slotOf(r)!, request: r })}
+                      >
+                        <Check size={16} />
+                        Aceptar
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`Descartar solicitud del ${longDate(r.requested_date)} a las ${slotLabel(r.requested_time)}`}
+                      disabled={botSave.isPending}
+                      onClick={() => dismiss(r)}
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        )}
+        {botSave.error && (
+          <p className="error" role="alert">
+            {errorMessage(botSave.error)}
+          </p>
+        )}
+      </section>
+
+      <section aria-labelledby="calendario-admin" className="admin-calendar">
+        <div className="section-heading">
+          <h2 id="calendario-admin">Calendario</h2>
+        </div>
+        <p className="section-description">
+          Toca un horario libre para agendar o una cita para verla o cancelarla.
+        </p>
+        <MonthSchedule
+          appointments={data.appointments}
+          clients={data.clients}
+          date={date}
+          onDateChange={setDate}
+          requested={requests.map((r) => ({
+            date: r.requested_date,
+            time: r.requested_time,
+          }))}
+          onPick={(slot) => {
+            const request = requests.find(
+              (r) =>
+                r.requested_date === slot.date &&
+                r.requested_time === slot.slot.time,
+            )
+            setBooking({ slot, request })
+          }}
+          onOpenAppointment={(a) => {
+            save.reset()
+            setConfirmCancel(false)
+            setOpened(a)
+          }}
+        />
+      </section>
+
+      {booking && (
+        <AppointmentForm
+          data={data}
+          uid={uid}
+          date={booking.slot.date}
+          preset={{ time: booking.slot.slot.time, end: booking.slot.slot.end }}
+          onSaved={() => accept(booking.request)}
+          onNewClient={(slot) => {
+            setNewClient({ slot, request: booking.request })
+            setBooking(null)
+          }}
+          close={() => setBooking(null)}
+        />
+      )}
+      {newClient && (
+        <ClientForm
+          clients={data.clients}
+          appointments={data.appointments}
+          uid={uid}
+          initialSlot={newClient.slot}
+          onSaved={() => accept(newClient.request)}
+          close={() => setNewClient(null)}
+        />
+      )}
+      {opened && (
+        <Modal
+          title={`${openedClient?.pet_name ?? opened.pet_name} · ${slotLabel(opened.time)}`}
+          close={() => setOpened(null)}
+          busy={save.isPending}
+        >
+          <p>
+            {longDate(opened.date)} · {slotLabel(opened.time)}
+            {opened.end_time && ` a ${slotLabel(opened.end_time)}`}
+          </p>
+          <p>
+            {openedClient?.owner_name ?? opened.client_name} · {opened.service}
+          </p>
+          {opened.notes && <p className="appointment-notes">{opened.notes}</p>}
+          {confirmCancel && (
+            <p>
+              Se eliminará esta cita y el horario quedará libre en la página.
+              {opened.series_id && ' Solo esta cita; las demás de la serie siguen.'}
+            </p>
+          )}
+          {save.error && (
+            <p className="error" role="alert">
+              {errorMessage(save.error)}
+            </p>
+          )}
+          <div className="form-actions">
+            {cancelNotice && (
+              <a
+                className="secondary"
+                href={cancelNotice}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <MessageCircle size={17} />
+                Avisar
+              </a>
+            )}
+            {!confirmCancel ? (
+              <button
+                type="button"
+                className="primary destructive"
+                onClick={() => setConfirmCancel(true)}
+              >
+                <Trash2 size={17} />
+                Cancelar cita
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="primary destructive"
+                disabled={save.isPending}
+                onClick={() =>
+                  save.mutate(() => deleteRow('appointments', opened.id, uid), {
+                    onSuccess: () => setOpened(null),
+                  })
+                }
+              >
+                {save.isPending ? 'Cancelando…' : 'Sí, cancelar'}
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}
