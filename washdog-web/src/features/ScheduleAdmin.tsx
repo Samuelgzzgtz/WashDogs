@@ -21,7 +21,7 @@ import {
   whatsapp,
 } from '../domain'
 import { slotLabel, slotsForDate } from '../schedule'
-import { PAGE_SOURCE, longDate } from '../publicSchedule'
+import { PAGE_SOURCE, PUBLIC_SCHEDULE_URL, longDate } from '../publicSchedule'
 import { MonthSchedule } from './MonthSchedule'
 import { AppointmentForm } from './Agenda'
 import { ClientForm } from './Clients'
@@ -70,7 +70,7 @@ function takenBy(alert: BotAlert, appointments: Appointment[]) {
  * descartar) y el calendario del mes para agendar o cancelar citas.
  */
 export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
-  const publicUrl = `${window.location.origin}/horario`
+  const publicUrl = PUBLIC_SCHEDULE_URL
   const bot = useBot(uid)
   const botSave = useBotSave(uid)
   const save = useSave(uid)

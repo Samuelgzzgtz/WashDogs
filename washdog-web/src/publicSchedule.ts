@@ -1,24 +1,16 @@
 import type { Appointment } from "./data/types";
 import { slotLabel, type Slot } from "./schedule.js";
 
+/**
+ * Dirección del sitio de horarios para clientes. Es un proyecto aparte
+ * (carpeta washdog-horario/) para que los clientes nunca lleguen a la app.
+ */
+export const PUBLIC_SCHEDULE_URL = "https://horarios-washdog.vercel.app";
+
 /** Marca de las solicitudes que llegan desde la página pública (bot_alerts.customer_name). */
 export const PAGE_SOURCE = "Página de horarios";
 
-/** Avisa al negocio que alguien pidió el horario. No bloquea ni falla si no hay red. */
-export function notifyRequest(date: string, time: string) {
-  try {
-    void fetch("/api/horario", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ date, time }),
-      keepalive: true,
-    }).catch(() => undefined);
-  } catch {
-    // Sin red: el cliente igual manda su WhatsApp.
-  }
-}
-
-/** Horario ocupado tal como lo manda /api/horario: sin nombres ni datos del cliente. */
+/** Horario ocupado: sin nombres ni datos del cliente. */
 export type BusySlot = { date: string; time: string; end: string };
 
 /** Convierte los ocupados en citas anónimas para reutilizar el cálculo del calendario. */
@@ -42,31 +34,32 @@ export function busyAsAppointments(busy: BusySlot[]): Appointment[] {
 }
 
 export const longDate = (date: string) =>
-  new Date(`${date}T12:00:00`).toLocaleDateString("es-MX", {
+  new Date(`${date}T12:00:00Z`).toLocaleDateString("es-MX", {
     weekday: "long",
     day: "numeric",
     month: "long",
+    timeZone: "UTC",
   });
 
 /**
  * Mensaje que el cliente manda por WhatsApp al pedir un horario. Las etiquetas
  * son las que la app sabe leer al registrar un cliente pegando el mensaje.
+ * El sitio de horarios recibe esta plantilla con {fecha} y {hora}.
  */
-export function requestMessage(date: string, slot: Slot): string {
-  return [
-    `Hola WashDogs 🐶 Quiero el horario del ${longDate(date)} a las ${slotLabel(slot.time)}.`,
-    "",
-    "Nombre: ",
-    "Teléfono: ",
-    "Mascota: ",
-    "Raza: ",
-    "Dirección: ",
-    "¿Es nervioso?: ",
-  ].join("\n");
-}
+export const REQUEST_TEMPLATE = [
+  "Hola WashDog 🐶 Quiero el horario del {fecha} a las {hora}.",
+  "",
+  "Nombre: ",
+  "Teléfono: ",
+  "Mascota: ",
+  "Raza: ",
+  "Dirección: ",
+  "¿Es nervioso?: ",
+].join("\n");
 
-/** Enlace de WhatsApp al número del negocio (sin número, WhatsApp deja elegir el chat). */
-export function requestLink(phone: string | null, date: string, slot: Slot): string {
-  const text = encodeURIComponent(requestMessage(date, slot));
-  return phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`;
+export function requestMessage(date: string, slot: Slot): string {
+  return REQUEST_TEMPLATE.replace("{fecha}", longDate(date)).replace(
+    "{hora}",
+    slotLabel(slot.time),
+  );
 }

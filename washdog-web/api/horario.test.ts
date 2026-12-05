@@ -111,9 +111,33 @@ describe("/api/horario", () => {
     expect(state.inserted).toHaveLength(0);
   });
 
-  it("el GET solo expone fechas y horas", async () => {
+  it("el GET dice libre u ocupado por horario, sin datos del cliente", async () => {
     state.appointments = [{ user_id: "owner", date: "2026-12-07", time: "15:30:00", end_time: "17:00", pet_name: "Lola" }];
     const body = await (await GET(new Request("https://x/api/horario?mes=2026-12"))).json();
-    expect(body.busy).toEqual([{ date: "2026-12-07", time: "15:30", end: "17:00" }]);
+    expect(body.title).toBe("Diciembre 2026");
+    const days = body.weeks.flat();
+    const monday = days.find((d: { date: string }) => d.date === "2026-12-07");
+    expect(monday.label).toBe("lunes, 7 de diciembre");
+    expect(monday.slots.map((s: { free: boolean }) => s.free)).toEqual([false, true, true]);
+    expect(monday.slots[1]).toMatchObject({ time: "17:00", label: "5:00 pm" });
+    // Días que ya pasaron: nada libre.
+    const past = days.find((d: { date: string }) => d.date === "2026-12-04");
+    expect(past.slots.every((s: { free: boolean }) => !s.free)).toBe(true);
+    expect(JSON.stringify(body)).not.toContain("Lola");
+    expect(body.template).toContain("{fecha}");
+  });
+
+  it("con llave configurada, rechaza a quien no la manda", async () => {
+    process.env.HORARIO_PROXY_SECRET = "llave";
+    try {
+      expect((await GET(new Request("https://x/api/horario?mes=2026-12"))).status).toBe(401);
+      expect((await post({ date: "2026-12-07", time: "15:30" })).status).toBe(401);
+      const ok = await GET(
+        new Request("https://x/api/horario?mes=2026-12", { headers: { "x-horario-key": "llave" } }),
+      );
+      expect(ok.status).toBe(200);
+    } finally {
+      delete process.env.HORARIO_PROXY_SECRET;
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busyAsAppointments, requestLink, requestMessage } from "./publicSchedule";
+import { busyAsAppointments, requestMessage } from "./publicSchedule";
 import { monthSchedule } from "./schedule";
 import { parseClientMessage } from "./clientParser";
 
@@ -40,8 +40,4 @@ describe("horario público", () => {
     expect(parsed.nervous).toBe(false);
   });
 
-  it("arma el enlace al WhatsApp del negocio", () => {
-    expect(requestLink("528112345678", "2026-12-07", slot)).toMatch(/^https:\/\/wa\.me\/528112345678\?text=/);
-    expect(requestLink(null, "2026-12-07", slot)).toMatch(/^https:\/\/wa\.me\/\?text=/);
-  });
 });

@@ -1,0 +1,6 @@
+{
+  "name": "washdog-horario",
+  "private": true,
+  "type": "module",
+  "description": "Sitio público de horarios de WashDog. Aislado de la app: solo lee horarios a través de su propia /api/horario."
+}

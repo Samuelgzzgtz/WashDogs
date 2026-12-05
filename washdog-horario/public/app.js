@@ -1,0 +1,184 @@
+// Página pública de horarios de WashDog. Solo habla con /api/horario de este
+// mismo sitio; no conoce la app ni ningún dato de clientes.
+const REFRESH_MS = 15_000;
+const MAX_MONTHS_AHEAD = 3;
+
+const $ = (id) => document.getElementById(id);
+const grid = $("grid");
+const weeksEl = $("weeks");
+const sheet = $("sheet");
+
+const now = new Date();
+const firstMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+const shift = (mes, n) => {
+  const [y, m] = mes.split("-").map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+const lastMonth = shift(firstMonth, MAX_MONTHS_AHEAD);
+
+let month = firstMonth;
+let data = null;
+let picked = null; // { date, time }
+let failed = false;
+
+function el(tag, attrs = {}, text) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === false || v == null) continue;
+    if (k === "className") node.className = v;
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+/** "3:30 pm" → "3:30" + <span class="ampm"> pm</span> (en celular se oculta). */
+function timeNode(label) {
+  const frag = document.createDocumentFragment();
+  const [clock, suffix] = label.split(" ");
+  frag.append(clock);
+  if (suffix) frag.append(el("span", { className: "ampm" }, ` ${suffix}`));
+  return frag;
+}
+
+function findSlot(date, time) {
+  if (!data) return null;
+  for (const week of data.weeks)
+    for (const day of week)
+      if (day.date === date) return { day, slot: day.slots.find((s) => s.time === time) };
+  return null;
+}
+
+function render() {
+  $("title").textContent = data?.title ?? "Horarios";
+  $("prev").disabled = month <= firstMonth;
+  $("next").disabled = month >= lastMonth;
+  $("live").classList.toggle("off", failed);
+  $("live-text").textContent = failed
+    ? "Sin conexión. Reintentando…"
+    : !data
+      ? "Cargando horarios…"
+      : "En vivo: lo tachado ya está ocupado. Toca un horario libre para pedirlo.";
+  grid.classList.toggle("loading", !data);
+  grid.setAttribute("aria-busy", String(!data));
+  if (!data) return;
+  grid.setAttribute("aria-label", data.title);
+
+  weeksEl.replaceChildren(
+    ...data.weeks.map((week) => {
+      const row = el("div", { className: "cal-row", role: "row" });
+      for (const day of week) {
+        const cell = el("div", {
+          className: `cal-cell${day.inMonth ? "" : " outside"}${day.date === data.today ? " today" : ""}`,
+          role: "gridcell",
+        });
+        if (day.inMonth) {
+          cell.append(el("span", { className: "cal-day" }, String(Number(day.date.slice(-2)))));
+          const slots = el("div", { className: "cal-slots" });
+          for (const s of day.slots) {
+            if (!s.free) {
+              const taken = el("span", { className: "cal-slot taken", "aria-label": `${s.label}, no disponible` });
+              taken.append(timeNode(s.label));
+              slots.append(taken);
+              continue;
+            }
+            const selected = picked?.date === day.date && picked?.time === s.time;
+            const btn = el("button", {
+              type: "button",
+              className: `cal-slot${selected ? " selected" : ""}`,
+              "aria-pressed": String(selected),
+              "aria-label": `${day.label} a las ${s.label}, disponible`,
+            });
+            btn.append(timeNode(s.label));
+            btn.addEventListener("click", () => {
+              picked = { date: day.date, time: s.time };
+              render();
+            });
+            slots.append(btn);
+          }
+          cell.append(slots);
+        }
+        row.append(cell);
+      }
+      return row;
+    }),
+  );
+  renderSheet();
+}
+
+function renderSheet() {
+  const found = picked && findSlot(picked.date, picked.time);
+  // Si alguien ocupó el horario elegido mientras se veía la página, se quita.
+  if (!found?.slot?.free) {
+    picked = null;
+    sheet.hidden = true;
+    return;
+  }
+  const { day, slot } = found;
+  $("sheet-date").textContent = day.label.charAt(0).toUpperCase() + day.label.slice(1);
+  $("sheet-time").textContent = `${slot.label} a ${slot.endLabel}`;
+  const text = (data.template || "Hola WashDog, quiero el horario del {fecha} a las {hora}.")
+    .replace("{fecha}", day.label)
+    .replace("{hora}", slot.label.replace(" ", ""));
+  const to = data.phone ? data.phone : "";
+  $("sheet-cta").href = `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
+  sheet.hidden = false;
+}
+
+async function load() {
+  try {
+    const res = await fetch(`/api/horario?mes=${month}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(String(res.status));
+    const body = await res.json();
+    if (body.month !== month) return; // respuesta vieja de otro mes
+    data = body;
+    failed = false;
+  } catch {
+    failed = true;
+  }
+  render();
+}
+
+$("prev").addEventListener("click", () => {
+  if (month <= firstMonth) return;
+  month = shift(month, -1);
+  data = null;
+  render();
+  load();
+});
+$("next").addEventListener("click", () => {
+  if (month >= lastMonth) return;
+  month = shift(month, 1);
+  data = null;
+  render();
+  load();
+});
+$("sheet-close").addEventListener("click", () => {
+  picked = null;
+  render();
+});
+$("sheet-cta").addEventListener("click", () => {
+  if (!picked) return;
+  // Avisa al negocio. No bloquea: WhatsApp se abre igual.
+  try {
+    fetch("/api/horario", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(picked),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    /* sin red */
+  }
+});
+
+setInterval(() => {
+  if (document.visibilityState === "visible") load();
+}, REFRESH_MS);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") load();
+});
+
+render();
+load();
