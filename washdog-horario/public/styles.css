@@ -147,6 +147,7 @@ svg {
 }
 .cal-cell {
   position: relative;
+  background: var(--cal-bg);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -347,4 +348,59 @@ button.cal-slot.selected:hover {
 }
 #weeks {
   display: contents;
+}
+
+/* ---------- Adornos navideños (solo diciembre) ---------- */
+.cal-page {
+  position: relative;
+  overflow: hidden;
+}
+.cal-top,
+.cal-live,
+.cal-table,
+.cal-note {
+  position: relative;
+  z-index: 1;
+}
+.decor {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.decor img {
+  position: absolute;
+  height: auto;
+  user-select: none;
+}
+.decor .pine.a { width: 96px; top: -6px; left: -22px; transform: rotate(14deg); opacity: 0.9; }
+.decor .pine.b { width: 90px; top: -4px; right: -22px; transform: scaleX(-1) rotate(14deg); opacity: 0.85; }
+.decor .star { width: 14px; }
+.decor .s1 { top: 72px; left: 6%; }
+.decor .s2 { top: 22px; left: 30%; width: 11px; }
+.decor .s3 { top: 70px; right: 7%; width: 17px; }
+.decor .s4 { top: 14px; right: 28%; width: 10px; }
+.decor .snow { width: 22px; opacity: 0.9; }
+.decor .f1 { top: 128px; left: 2%; width: 16px; }
+.decor .f2 { top: 126px; right: 2%; width: 18px; }
+.decor .f3 { top: 46%; left: -4px; width: 18px; }
+.decor .f4 { top: 62%; right: -4px; width: 20px; }
+.decor .f5 { bottom: 70px; left: 6%; width: 18px; }
+.decor .f6 { bottom: 40px; right: 10%; width: 24px; }
+@media (min-width: 720px) {
+  .decor .pine.a { width: 190px; top: -4px; left: 34%; transform: rotate(-6deg); }
+  .decor .pine.b { width: 140px; top: 74px; left: 39%; right: auto; transform: scaleX(-1) rotate(-14deg); }
+  .decor .star { width: 22px; }
+  .decor .s1 { top: 26px; left: 31%; }
+  .decor .s2 { top: 118px; left: 30%; width: 14px; }
+  .decor .s3 { top: 16px; right: 2%; width: 24px; }
+  .decor .s4 { top: 120px; right: 0.5%; width: 14px; right: 1%; }
+  .decor .snow { width: 34px; }
+  .decor .f1 { top: 40px; left: 28%; width: 24px; }
+  .decor .f2 { top: 170px; right: 0; width: 40px; }
+  .decor .f3 { top: 180px; left: 0; width: 32px; }
+  .decor .f4 { top: 55%; right: 0; width: 30px; }
+  .decor .f5 { bottom: 60px; left: 0.5%; width: 30px; }
+  .decor .f6 { bottom: 30px; right: 3%; width: 34px; }
+  .cal-page { padding-left: 44px; padding-right: 44px; }
 }

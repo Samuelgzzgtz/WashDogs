@@ -6,9 +6,18 @@
     <title>Horarios disponibles · WashDog</title>
     <meta name="description" content="Horarios disponibles de WashDog, baño a tu perrito a domicilio en Monterrey. Elige el tuyo y pídelo por WhatsApp." />
     <meta name="theme-color" content="#f7f4e5" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://horarios-washdog.vercel.app/" />
+    <meta property="og:site_name" content="WashDog" />
     <meta property="og:title" content="Horarios disponibles · WashDog" />
-    <meta property="og:description" content="Elige tu horario y pídelo por WhatsApp. Se actualiza en vivo." />
-    <meta property="og:image" content="/washdog-logo.png" />
+    <meta property="og:description" content="Baño a tu perrito a domicilio. Elige tu horario y pídelo por WhatsApp; se actualiza en vivo." />
+    <meta property="og:image" content="https://horarios-washdog.vercel.app/api/og" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Calendario del mes de WashDog con los horarios disponibles" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://horarios-washdog.vercel.app/api/og" />
     <link rel="icon" href="/favicon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -17,6 +26,7 @@
   </head>
   <body>
     <main class="cal-page">
+      <div class="decor" id="decor" aria-hidden="true"></div>
       <header class="cal-top">
         <img class="cal-logo" src="/washdog-logo.png" alt="WashDog · Baño a tu perrito a domicilio" width="900" height="312" />
         <div class="cal-heading">

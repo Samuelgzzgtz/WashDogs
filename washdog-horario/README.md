@@ -20,3 +20,9 @@ Los horarios de siempre, los ocupados y el número de WhatsApp vienen de la app
 (`washdog-web/api/horario.ts`); aquí no se duplica nada.
 
 Dirección pública: https://horarios-washdog.vercel.app
+
+## Portada al compartir
+
+`api/og.js` genera la imagen de vista previa (1200×630) con el calendario del
+mes, lo ocupado tachado y adornos navideños en diciembre (`public/decor.js`).
+Tipografías DM Serif Display y Montserrat (SIL Open Font License) en `api/assets/`.
