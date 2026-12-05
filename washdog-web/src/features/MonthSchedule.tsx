@@ -34,6 +34,8 @@ export function MonthSchedule({
   onDateChange,
   onPick,
   onOpenDay,
+  onOpenAppointment,
+  requested = [],
 }: {
   appointments: Appointment[]
   clients: Client[]
@@ -42,6 +44,10 @@ export function MonthSchedule({
   onDateChange: (date: string) => void
   onPick?: (picked: PickedSlot) => void
   onOpenDay?: (date: string) => void
+  /** Si se da, tocar un horario ocupado abre esa cita en lugar del día. */
+  onOpenAppointment?: (appointment: Appointment) => void
+  /** Horarios que alguien pidió desde la página pública (se marcan en ámbar). */
+  requested?: { date: string; time: string }[]
 }) {
   const today = isoDate()
   const weeks = monthSchedule(date, appointments)
@@ -135,8 +141,12 @@ export function MonthSchedule({
                               type="button"
                               key={cell.slot.time}
                               className="month-slot busy"
-                              disabled={!onOpenDay}
-                              onClick={() => onOpenDay?.(day.date)}
+                              disabled={!onOpenDay && !onOpenAppointment}
+                              onClick={() =>
+                                onOpenAppointment
+                                  ? onOpenAppointment(a)
+                                  : onOpenDay?.(day.date)
+                              }
                               aria-label={`${label}, ocupado por ${pet}`}
                               title={`${label} · ${pet}`}
                             >
@@ -145,16 +155,19 @@ export function MonthSchedule({
                             </button>
                           )
                         }
+                        const asked = requested.some(
+                          (r) => r.date === day.date && r.time === cell.slot.time,
+                        )
                         return (
                           <button
                             type="button"
                             key={cell.slot.time}
-                            className={`month-slot${cell.past ? ' past' : ''}`}
+                            className={`month-slot${cell.past ? ' past' : ''}${asked ? ' requested' : ''}`}
                             disabled={!onPick || cell.past}
                             onClick={() =>
                               onPick?.({ date: day.date, slot: cell.slot })
                             }
-                            aria-label={`${longDay(day.date)} a las ${label}, disponible`}
+                            aria-label={`${longDay(day.date)} a las ${label}, ${asked ? 'solicitado desde la página' : 'disponible'}`}
                             title={label}
                           >
                             {slotShort(cell.slot.time)}
@@ -166,8 +179,12 @@ export function MonthSchedule({
                           type="button"
                           key={a.id}
                           className="month-slot busy extra"
-                          disabled={!onOpenDay}
-                          onClick={() => onOpenDay?.(day.date)}
+                          disabled={!onOpenDay && !onOpenAppointment}
+                          onClick={() =>
+                            onOpenAppointment
+                              ? onOpenAppointment(a)
+                              : onOpenDay?.(day.date)
+                          }
                           aria-label={`${slotLabel(a.time)}, cita fuera de horario`}
                           title={`${slotLabel(a.time)} · ${a.pet_name}`}
                         >
@@ -186,6 +203,11 @@ export function MonthSchedule({
       <p className="slot-legend">
         <span className="legend-dot free" /> Disponible
         <span className="legend-dot busy" /> Ocupado
+        {requested.length > 0 && (
+          <>
+            <span className="legend-dot requested" /> Solicitado
+          </>
+        )}
       </p>
     </div>
   )

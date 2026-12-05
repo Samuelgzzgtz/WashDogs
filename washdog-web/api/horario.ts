@@ -1,10 +1,22 @@
-import { asService } from "./_push.js";
+import { asService, configureWebPush, pushToUser } from "./_push.js";
+import { monthSchedule, slotLabel, slotsForDate } from "../src/schedule.js";
+import {
+  PAGE_SOURCE,
+  REQUEST_TEMPLATE,
+  busyAsAppointments,
+  longDate,
+} from "../src/publicSchedule.js";
 
 /**
- * Horario público para clientes (washdog.vercel.app/horario).
- * Devuelve SOLO qué horarios están ocupados (fecha y horas), nunca nombres ni
- * datos de clientes. La cuenta es la del negocio (BOT_OWNER_ID o SCHEDULE_OWNER_ID).
+ * Horario para la página pública de clientes, que vive en OTRO sitio
+ * (washdog-horario/, su propio proyecto de Vercel) y llama aquí desde su
+ * servidor con la llave HORARIO_PROXY_SECRET. El navegador del cliente nunca ve
+ * esta dirección. Devuelve SOLO si cada horario está libre u ocupado, nunca
+ * nombres ni datos de clientes. La cuenta es la del negocio (BOT_OWNER_ID o SCHEDULE_OWNER_ID).
  * GET /api/horario?mes=2026-12
+ * POST /api/horario {date, time}: el cliente tocó "Pedir por WhatsApp". Se guarda
+ * como solicitud pendiente (aviso del bot, kind BOOKING) y llega notificación.
+ * No aparta nada: el horario sigue libre hasta que el negocio guarda la cita.
  */
 const env = (name: string) => process.env[name]?.trim() ?? "";
 
@@ -24,10 +36,26 @@ const whatsappNumber = (raw: string): string | null => {
   return digits.length === 10 ? `52${digits}` : digits;
 };
 
+const monthTitle = (mes: string) => {
+  const text = new Date(`${mes}-01T12:00:00Z`).toLocaleDateString("es-MX", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  return (text.charAt(0).toUpperCase() + text.slice(1)).replace(" de ", " ");
+};
+
+/** Solo el sitio de horarios (con la llave compartida) puede usar este endpoint. */
+function allowed(request: Request): boolean {
+  const key = env("HORARIO_PROXY_SECRET");
+  return !key || request.headers.get("x-horario-key") === key;
+}
+
 /** Monterrey (UTC-6, sin horario de verano). */
 const todayMonterrey = () => new Date(Date.now() - 6 * 3600_000);
 
 export async function GET(request: Request) {
+  if (!allowed(request)) return reply({ error: "No autorizado." }, 401);
   const owner = env("SCHEDULE_OWNER_ID") || env("BOT_OWNER_ID");
   const db = asService();
   if (!owner || !db) return reply({ error: "Horario no configurado." }, 500);
@@ -53,17 +81,122 @@ export async function GET(request: Request) {
     .lte("date", to);
   if (error) return reply({ error: "No se pudo leer el horario." }, 502);
 
+  const busy = (data ?? []).map((a) => ({
+    date: String(a.date),
+    time: String(a.time).slice(0, 5),
+    end: a.end_time ? String(a.end_time).slice(0, 5) : "",
+  }));
+  // monthSchedule compara con la hora local del servidor (UTC): se le pasa la hora
+  // de Monterrey como si fuera UTC para que "ya pasó" sea correcto.
+  const today = iso(now);
+  const weeks = monthSchedule(`${mes}-01`, busyAsAppointments(busy), now).map((week) =>
+    week.map((day) => ({
+      date: day.date,
+      inMonth: day.inMonth,
+      label: longDate(day.date),
+      slots: day.inMonth
+        ? day.cells.map((c) => ({
+            time: c.slot.time,
+            end: c.slot.end,
+            label: slotLabel(c.slot.time).replace(/(am|pm)$/, " $1"),
+            endLabel: slotLabel(c.slot.end).replace(/(am|pm)$/, " $1"),
+            free: !c.appointment && !c.past && day.date >= today,
+          }))
+        : [],
+    })),
+  );
   return reply(
     {
-      busy: (data ?? []).map((a) => ({
-        date: String(a.date),
-        time: String(a.time).slice(0, 5),
-        end: a.end_time ? String(a.end_time).slice(0, 5) : "",
-      })),
+      month: mes,
+      title: monthTitle(mes),
+      today,
+      weeks,
       phone: whatsappNumber(env("WASHDOG_WHATSAPP")),
+      template: REQUEST_TEMPLATE,
     },
     200,
     // La CDN lo sirve hasta 10 s; así muchos clientes a la vez no pegan a la base.
     "public, max-age=0, s-maxage=10, stale-while-revalidate=20",
   );
+}
+
+/** Máximo de solicitudes desde la página por hora, para que nadie llene de avisos. */
+const HOURLY_LIMIT = 20;
+
+export async function POST(request: Request) {
+  if (!allowed(request)) return reply({ error: "No autorizado." }, 401);
+  const owner = env("SCHEDULE_OWNER_ID") || env("BOT_OWNER_ID");
+  const db = asService();
+  if (!owner || !db) return reply({ error: "Horario no configurado." }, 500);
+  const body = (await request.json().catch(() => null)) as { date?: unknown; time?: unknown } | null;
+  const date = String(body?.date ?? "");
+  const time = String(body?.time ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time))
+    return reply({ error: "Horario inválido." }, 400);
+
+  // Solo horarios reales, futuros y dentro de los meses que muestra la página.
+  const slot = slotsForDate(date).find((s) => s.time === time);
+  const today = iso(todayMonterrey());
+  const limit = iso(new Date(todayMonterrey().getUTCFullYear(), todayMonterrey().getUTCMonth() + 4, 0));
+  if (!slot || date < today || date > limit)
+    return reply({ error: "Ese horario no existe." }, 400);
+
+  const { data: taken } = await db
+    .from("appointments")
+    .select("time,end_time")
+    .eq("user_id", owner)
+    .eq("date", date);
+  const busy = (taken ?? []).some((a) => {
+    const start = String(a.time).slice(0, 5);
+    const end = a.end_time ? String(a.end_time).slice(0, 5) : start;
+    return slot.time < end && slot.end > start;
+  });
+  if (busy) return reply({ ok: false, taken: true });
+
+  // Una sola solicitud pendiente por horario y un tope por hora.
+  const hourAgo = new Date(Date.now() - 3600_000).toISOString();
+  const [{ data: same }, { count }] = await Promise.all([
+    db
+      .from("bot_alerts")
+      .select("id")
+      .eq("user_id", owner)
+      .eq("customer_name", PAGE_SOURCE)
+      .eq("status", "PENDING")
+      .eq("requested_date", date)
+      .eq("requested_time", time)
+      .limit(1),
+    db
+      .from("bot_alerts")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", owner)
+      .eq("customer_name", PAGE_SOURCE)
+      .gte("created_at", hourAgo),
+  ]);
+  if (same?.length) return reply({ ok: true, repeated: true });
+  if ((count ?? 0) >= HOURLY_LIMIT) return reply({ ok: true, limited: true });
+
+  const when = `${longDate(date)} a las ${slotLabel(time)}`;
+  const alert = {
+    id: crypto.randomUUID(),
+    user_id: owner,
+    kind: "BOOKING",
+    phone: "",
+    customer_name: PAGE_SOURCE,
+    summary: `Pidieron el ${when} desde la página de horarios. Si no llega su mensaje de WhatsApp, descártala.`,
+    requested_date: date,
+    requested_time: time,
+    status: "PENDING",
+    updated_at: new Date().toISOString(),
+  };
+  const { error } = await db.from("bot_alerts").insert(alert);
+  if (error) return reply({ error: "No se pudo guardar la solicitud." }, 502);
+
+  if (!configureWebPush())
+    await pushToUser(db, owner, {
+      title: "📅 Pidieron un horario",
+      body: `${when.charAt(0).toUpperCase()}${when.slice(1)} · desde la página`,
+      url: "/#horario",
+      tag: alert.id,
+    }).catch(() => null);
+  return reply({ ok: true });
 }

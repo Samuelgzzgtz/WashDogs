@@ -243,6 +243,8 @@ export function ClientForm({
   initialMessage = '',
   autoPaste = false,
   initialSlot = null,
+  replaceAppointmentId,
+  onSaved,
   close,
 }: {
   client?: Client
@@ -253,6 +255,10 @@ export function ClientForm({
   autoPaste?: boolean
   /** Horario ya elegido en la Agenda: la cita se guarda junto con el cliente. */
   initialSlot?: PickedSlot | null
+  /** Cita "apartada" sin cliente que esta cita nueva reemplaza (se borra antes de guardar). */
+  replaceAppointmentId?: string
+  /** Se llama al guardar un cliente nuevo junto con su cita. */
+  onSaved?: () => void
   close: () => void
 }) {
   const save = useSave(uid)
@@ -313,14 +319,22 @@ export function ClientForm({
     const appointment = slot
       ? appointmentForSlot(row, slot, uid, appointmentId)
       : null
-    if (appointment && findConflict(appointment, appointments))
+    const others = appointments.filter((a) => a.id !== replaceAppointmentId)
+    if (appointment && findConflict(appointment, others))
       return setNote('Ese horario ya se ocupó. Elige otro.')
     save.mutate(
       async () => {
         await saveRow('clients', row)
+        if (appointment && replaceAppointmentId)
+          await deleteRow('appointments', replaceAppointmentId, uid)
         if (appointment) await saveRow('appointments', appointment)
       },
-      { onSuccess: close },
+      {
+        onSuccess: () => {
+          if (appointment) onSaved?.()
+          close()
+        },
+      },
     )
   }
   const hasData = Boolean(ready) || (manual && !client)
