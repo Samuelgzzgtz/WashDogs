@@ -64,7 +64,7 @@ function decorations() {
   ];
 }
 
-export default async function handler(request) {
+export async function GET(request) {
   const month = new URL(request.url).searchParams.get("mes") || monterreyMonth();
   const main = (process.env.MAIN_API_URL || "").trim();
   const key = (process.env.HORARIO_PROXY_SECRET || "").trim();
