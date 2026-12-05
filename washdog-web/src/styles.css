@@ -2575,7 +2575,13 @@ small {
   font-size: 12px;
   color: var(--muted);
 }
-.primary.small {
+.request-row .row-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.primary.small,
+.secondary.small {
   min-height: 38px;
   padding: 8px 14px;
   font-size: 13px;

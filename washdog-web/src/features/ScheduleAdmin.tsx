@@ -1,7 +1,10 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Check,
   Copy,
+  Lock,
+  UserPlus,
   ExternalLink,
   MessageCircle,
   Share2,
@@ -9,7 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Appointment, BotAlert, Snapshot } from '../data/types'
-import { deleteRow, errorMessage, useSave } from '../data/useData'
+import { deleteRow, errorMessage, saveRow, useSave } from '../data/useData'
 import { setAlertStatus, useBot, useBotSave } from '../bot/useBot'
 import { Empty, Modal } from '../components'
 import {
@@ -20,7 +23,7 @@ import {
   readableDate,
   whatsapp,
 } from '../domain'
-import { slotLabel, slotsForDate } from '../schedule'
+import { slotLabel, slotsForDate, type Slot } from '../schedule'
 import { PAGE_SOURCE, PUBLIC_SCHEDULE_URL, longDate } from '../publicSchedule'
 import { MonthSchedule } from './MonthSchedule'
 import { AppointmentForm } from './Agenda'
@@ -35,6 +38,30 @@ const sinceLabel = (created: string) => {
   if (hours < 24) return `hace ${hours} h`
   const days = daysSince(created.slice(0, 10), isoDate())
   return `hace ${days} día${days === 1 ? '' : 's'}`
+}
+
+/** Nombre de las citas apartadas sin cliente (visto bueno rápido desde una solicitud). */
+export const HELD_CLIENT = 'Por confirmar'
+const isHeld = (a: Appointment) => !a.client_id && a.client_name === HELD_CLIENT
+
+/** Cita que ocupa el horario ya, sin cliente; los datos se ponen después. */
+function heldAppointment(uid: string, date: string, slot: Slot): Appointment {
+  return {
+    id: crypto.randomUUID(),
+    user_id: uid,
+    client_id: '',
+    client_name: HELD_CLIENT,
+    pet_name: 'Apartado',
+    service: 'Baño',
+    date,
+    time: slot.time,
+    end_time: slot.end,
+    status: 'SCHEDULED',
+    notes: 'Apartado desde la página de horarios. Falta poner al cliente.',
+    repeat_every_days: null,
+    series_id: null,
+    updated_at: new Date().toISOString(),
+  }
 }
 
 /** La cita que ya ocupa el horario pedido, si alguien lo agendó mientras tanto. */
@@ -74,6 +101,7 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
   const bot = useBot(uid)
   const botSave = useBotSave(uid)
   const save = useSave(uid)
+  const queryClient = useQueryClient()
   const today = isoDate()
   const [date, setDate] = useState(today)
   const [copied, setCopied] = useState(false)
@@ -85,8 +113,11 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
   const [newClient, setNewClient] = useState<{
     slot: PickedSlot | null
     request?: BotAlert
+    /** Cita apartada que se reemplaza al registrar al cliente. */
+    replace?: string
   } | null>(null)
   const [opened, setOpened] = useState<Appointment | null>(null)
+  const [completing, setCompleting] = useState<Appointment | null>(null)
   const [confirmCancel, setConfirmCancel] = useState(false)
 
   const requests = (bot.data?.alerts ?? [])
@@ -98,6 +129,21 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
     )
   const accept = (request?: BotAlert) => {
     if (request) botSave.mutate(() => setAlertStatus(request, 'ACCEPTED'))
+  }
+  // Visto bueno de un toque: el horario se ocupa ya y se tacha en la página.
+  const hold = (request: BotAlert) => {
+    const picked = slotOf(request)
+    if (!picked) return
+    save.mutate(
+      async () => {
+        await saveRow('appointments', heldAppointment(uid, picked.date, picked.slot))
+        await setAlertStatus(request, 'ACCEPTED')
+      },
+      {
+        onSuccess: () =>
+          void queryClient.invalidateQueries({ queryKey: ['washdog-bot', uid] }),
+      },
+    )
   }
   const dismiss = (request: BotAlert) =>
     botSave.mutate(() => setAlertStatus(request, 'REJECTED'))
@@ -182,9 +228,10 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
           <span>{requests.length}</span>
         </div>
         <p className="section-description">
-          Alguien tocó "Pedir por WhatsApp" en la página. El horario sigue libre
-          hasta que guardes la cita. Cuando llegue su mensaje, acéptala y pega
-          sus datos.
+          Alguien tocó "Pedir por WhatsApp" en la página. Nada se ocupa sin tu
+          visto bueno: <strong>Apartar</strong> tacha el horario al instante y
+          pones al cliente después; <strong>Agendar</strong> lo registra ya con
+          sus datos (pegando su mensaje).
         </p>
         {bot.isError && (
           <p className="error" role="alert">
@@ -213,15 +260,27 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
                   </div>
                   <div className="row-actions">
                     {!taken && !past && slotOf(r) && (
-                      <button
-                        type="button"
-                        className="primary small"
-                        disabled={botSave.isPending}
-                        onClick={() => setBooking({ slot: slotOf(r)!, request: r })}
-                      >
-                        <Check size={16} />
-                        Aceptar
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="primary small"
+                          disabled={botSave.isPending || save.isPending}
+                          onClick={() => hold(r)}
+                          title="Ocupa el horario ya; los datos los pones después"
+                        >
+                          <Lock size={15} />
+                          Apartar
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary small"
+                          disabled={botSave.isPending || save.isPending}
+                          onClick={() => setBooking({ slot: slotOf(r)!, request: r })}
+                        >
+                          <Check size={16} />
+                          Agendar
+                        </button>
+                      </>
                     )}
                     <button
                       type="button"
@@ -238,9 +297,9 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
             })}
           </div>
         )}
-        {botSave.error && (
+        {(botSave.error || (!opened && save.error)) && (
           <p className="error" role="alert">
-            {errorMessage(botSave.error)}
+            {errorMessage(botSave.error || save.error)}
           </p>
         )}
       </section>
@@ -291,12 +350,26 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
           close={() => setBooking(null)}
         />
       )}
+      {completing && (
+        <AppointmentForm
+          data={data}
+          uid={uid}
+          date={completing.date}
+          appointment={completing}
+          onNewClient={(slot) => {
+            setNewClient({ slot, replace: completing.id })
+            setCompleting(null)
+          }}
+          close={() => setCompleting(null)}
+        />
+      )}
       {newClient && (
         <ClientForm
           clients={data.clients}
           appointments={data.appointments}
           uid={uid}
           initialSlot={newClient.slot}
+          replaceAppointmentId={newClient.replace}
           onSaved={() => accept(newClient.request)}
           close={() => setNewClient(null)}
         />
@@ -326,7 +399,25 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
               {errorMessage(save.error)}
             </p>
           )}
+          {isHeld(opened) && (
+            <p className="muted">
+              Apartado sin cliente. Cuando te mande sus datos, ponle el cliente.
+            </p>
+          )}
           <div className="form-actions">
+            {isHeld(opened) && (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  setCompleting(opened)
+                  setOpened(null)
+                }}
+              >
+                <UserPlus size={17} />
+                Poner cliente
+              </button>
+            )}
             {cancelNotice && (
               <a
                 className="secondary"

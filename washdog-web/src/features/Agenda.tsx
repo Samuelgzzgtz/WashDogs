@@ -763,7 +763,7 @@ export function AppointmentForm({
         }}
       >
         <fieldset disabled={save.isPending}>
-          {appointment ? (
+          {appointment && linked ? (
             <Field label="Mascota y cliente">
               <select
                 name="client"
@@ -803,7 +803,17 @@ export function AppointmentForm({
                   onNewClient &&
                   (() =>
                     onNewClient(
-                      preset ? { date, slot: { time: preset.time, end: preset.end } } : null,
+                      appointment
+                        ? {
+                            date: appointment.date,
+                            slot: {
+                              time: appointment.time,
+                              end: appointment.end_time || appointment.time,
+                            },
+                          }
+                        : preset
+                          ? { date, slot: { time: preset.time, end: preset.end } }
+                          : null,
                     ))
                 }
               />

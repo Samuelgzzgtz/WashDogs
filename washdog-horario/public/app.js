@@ -131,6 +131,7 @@ async function load() {
     const res = await fetch(`/api/horario?mes=${month}`, { cache: "no-store" });
     if (!res.ok) throw new Error(String(res.status));
     const body = await res.json();
+    if (!Array.isArray(body.weeks)) throw new Error("formato");
     if (body.month !== month) return; // respuesta vieja de otro mes
     data = body;
     failed = false;
