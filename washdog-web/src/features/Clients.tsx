@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  CalendarPlus,
   ClipboardPaste,
   MessageCircle,
   Pencil,
@@ -32,12 +33,15 @@ export function Clients({
   sharedMessage = '',
   autoPaste = false,
   clearShared,
+  onSchedule,
 }: {
   data: Snapshot
   uid: string
   sharedMessage?: string
   autoPaste?: boolean
   clearShared?: () => void
+  /** "Agendar otra vez": abre la Agenda para elegir horario con este cliente. */
+  onSchedule?: (client: Client) => void
 }) {
   const [search, setSearch] = useState('')
   const [initialMessage, setInitialMessage] = useState(sharedMessage)
@@ -113,6 +117,16 @@ export function Clients({
                 </small>
               </div>
               <div className="row-actions">
+                {onSchedule && (
+                  <button
+                    className="icon-button"
+                    aria-label={`Agendar otra vez a ${client.pet_name}`}
+                    title="Agendar otra vez"
+                    onClick={() => onSchedule(client)}
+                  >
+                    <CalendarPlus size={19} />
+                  </button>
+                )}
                 {link && (
                   <a
                     className="icon-button"
@@ -221,13 +235,14 @@ export function Clients({
   )
 }
 
-function ClientForm({
+export function ClientForm({
   client,
   clients,
   appointments,
   uid,
   initialMessage = '',
   autoPaste = false,
+  initialSlot = null,
   close,
 }: {
   client?: Client
@@ -236,6 +251,8 @@ function ClientForm({
   uid: string
   initialMessage?: string
   autoPaste?: boolean
+  /** Horario ya elegido en la Agenda: la cita se guarda junto con el cliente. */
+  initialSlot?: PickedSlot | null
   close: () => void
 }) {
   const save = useSave(uid)
@@ -254,8 +271,8 @@ function ClientForm({
   )
   const [message, setMessage] = useState(initialMessage)
   const [note, setNote] = useState('')
-  const [slot, setSlot] = useState<PickedSlot | null>(null)
-  const [weekDate, setWeekDate] = useState(isoDate())
+  const [slot, setSlot] = useState<PickedSlot | null>(initialSlot)
+  const [weekDate, setWeekDate] = useState(initialSlot?.date ?? isoDate())
   // Un cliente nuevo se crea pegando el mensaje; los campos aparecen solo al editar
   // o si el usuario decide corregir o completar los datos a mano.
   const [manual, setManual] = useState(Boolean(client))

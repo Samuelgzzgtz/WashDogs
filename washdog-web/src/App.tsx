@@ -84,6 +84,7 @@ function Workspace({ session }: { session: Session }) {
     shared || autoPaste ? "clientes" : currentPage(),
   );
   const [newAppointment, setNewAppointment] = useState(false);
+  const [scheduleClient, setScheduleClient] = useState<string | undefined>();
   const online = useOnline();
   const query = useData(session.user.id);
   const bot = useBot(session.user.id);
@@ -99,7 +100,10 @@ function Workspace({ session }: { session: Session }) {
   useEffect(() => {
     const update = () => {
       setPage(currentPage());
-      if (currentPage() !== "agenda") setNewAppointment(false);
+      if (currentPage() !== "agenda") {
+        setNewAppointment(false);
+        setScheduleClient(undefined);
+      }
       window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", update);
@@ -201,6 +205,7 @@ function Workspace({ session }: { session: Session }) {
                   data={query.data}
                   uid={session.user.id}
                   initialNew={newAppointment}
+                  initialClientId={scheduleClient}
                 />
               )}
               {page === "clientes" && (
@@ -212,6 +217,11 @@ function Workspace({ session }: { session: Session }) {
                   clearShared={() => {
                     setShared("");
                     setAutoPaste(false);
+                  }}
+                  onSchedule={(client) => {
+                    setScheduleClient(client.id);
+                    window.location.hash = "agenda";
+                    setPage("agenda");
                   }}
                 />
               )}
