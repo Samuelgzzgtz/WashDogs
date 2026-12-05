@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { Empty, Field, Modal, MoneyInput } from '../components'
 import { WeekSchedule } from './WeekSchedule'
+import { MonthSchedule } from './MonthSchedule'
 import type { Appointment, PaymentMethod, Snapshot } from '../data/types'
 import { deleteRow, errorMessage, saveRow, useSave } from '../data/useData'
 import { supabase } from '../data/supabase'
@@ -233,7 +234,7 @@ export function Agenda({
   initialNew?: boolean
 }) {
   const [date, setDate] = useState(isoDate())
-  const [view, setView] = useState<'semana' | 'dia'>('semana')
+  const [view, setView] = useState<'mes' | 'semana' | 'dia'>('mes')
   const [preset, setPreset] = useState<{ time: string; end: string } | null>(
     null,
   )
@@ -279,6 +280,13 @@ export function Agenda({
       <div className="view-toggle" role="group" aria-label="Vista de la agenda">
         <button
           type="button"
+          aria-pressed={view === 'mes'}
+          onClick={() => setView('mes')}
+        >
+          Mes
+        </button>
+        <button
+          type="button"
           aria-pressed={view === 'semana'}
           onClick={() => setView('semana')}
         >
@@ -292,6 +300,23 @@ export function Agenda({
           Día
         </button>
       </div>
+      {view === 'mes' && (
+        <MonthSchedule
+          appointments={data.appointments}
+          clients={data.clients}
+          date={date}
+          onDateChange={setDate}
+          onPick={({ date: day, slot }) => {
+            setDate(day)
+            setPreset({ time: slot.time, end: slot.end })
+            setEditing('new')
+          }}
+          onOpenDay={(day) => {
+            setDate(day)
+            setView('dia')
+          }}
+        />
+      )}
       {view === 'semana' && (
         <WeekSchedule
           wide

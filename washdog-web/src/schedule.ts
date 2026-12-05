@@ -132,3 +132,48 @@ export function appointmentForSlot(
     updated_at: now.toISOString(),
   };
 }
+
+/** "15:30" → "3:30", "10:00" → "10". Versión corta para la vista por mes. */
+export function slotShort(time: string): string {
+  const hour = Number(time.slice(0, 2)) % 12 || 12;
+  const minutes = time.slice(3, 5);
+  return minutes === "00" ? String(hour) : `${hour}:${minutes}`;
+}
+
+export type MonthDay = DaySchedule & {
+  /** El día pertenece al mes que se muestra (los demás rellenan la primera y última semana). */
+  inMonth: boolean;
+};
+
+/** Primer día del mes que contiene la fecha ("2026-12-17" → "2026-12-01"). */
+export const monthStart = (date: string): string => `${date.slice(0, 7)}-01`;
+
+/** Mismo día 1 del mes anterior o siguiente. */
+export function shiftMonth(date: string, months: number): string {
+  const [y, m] = date.slice(0, 7).split("-").map(Number);
+  const d = new Date(y, m - 1 + months, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+}
+
+/**
+ * Semanas completas (lunes a domingo) que cubren el mes de la fecha, con los
+ * horarios libres y ocupados de cada día. Es el calendario que se manda a los clientes.
+ */
+export function monthSchedule(
+  date: string,
+  appointments: Appointment[],
+  now = new Date(),
+): MonthDay[][] {
+  const first = monthStart(date);
+  const month = first.slice(0, 7);
+  const weeks: MonthDay[][] = [];
+  for (let start = mondayOf(first); start.slice(0, 7) <= month; start = addDays(start, 7)) {
+    weeks.push(
+      weekSchedule(start, appointments, now).map((day) => ({
+        ...day,
+        inMonth: day.date.slice(0, 7) === month,
+      })),
+    );
+  }
+  return weeks;
+}
