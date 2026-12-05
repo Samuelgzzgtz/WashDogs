@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { ImageResponse } from "@vercel/og";
 import { dataUri, isChristmas, pine, snowflake, star } from "../public/decor.js";
 
@@ -6,8 +7,6 @@ import { dataUri, isChristmas, pine, snowflake, star } from "../public/decor.js"
  * del mes con lo ocupado tachado, al estilo del Canva. Se genera con los mismos
  * datos que la página (pasa por la API de la app con la llave compartida).
  */
-export const config = { runtime: "edge" };
-
 const W = 1200;
 const H = 630;
 const INK = "#2f4a3d";
@@ -17,7 +16,11 @@ const BG = "#f7f4e5";
 const MINT = "#32fe9b";
 const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 
-const asset = (name) => fetch(new URL(`./assets/${name}`, import.meta.url)).then((r) => r.arrayBuffer());
+// Archivos junto a la función (vercel.json los incluye con includeFiles).
+const asset = async (name) => {
+  const buf = await readFile(new URL(`./assets/${name}`, import.meta.url));
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+};
 
 /** Nodo para satori: div con flex explícito, como pide el motor de la imagen. */
 const box = (style, children = []) => ({
