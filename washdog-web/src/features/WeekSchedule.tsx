@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Appointment, Client } from '../data/types'
-import { addDays, appointmentClient, isoDate } from '../domain'
+import { addDays, appointmentClient, isoDate, missingClientData } from '../domain'
 import { mondayOf, slotLabel, weekSchedule, type Slot } from '../schedule'
 
 export type PickedSlot = { date: string; slot: Slot }
@@ -46,16 +46,21 @@ export function WeekSchedule({
   const weekStart = mondayOf(date)
   const today = isoDate()
   const days = weekSchedule(weekStart, appointments, undefined, closedDays)
+  const hasNoData = days.some((d) =>
+    [...d.cells.flatMap((c) => (c.appointment ? [c.appointment] : [])), ...d.extras]
+      .some((a) => missingClientData(a, clients)),
+  )
   const busyButton = (a: Appointment, label: string, extra = false) => {
     const client = appointmentClient(a, clients)
+    const noData = missingClientData(a, clients)
     return (
       <button
         type="button"
         key={a.id}
-        className={`slot busy${extra ? ' extra' : ''}`}
+        className={`slot busy${extra ? ' extra' : ''}${noData ? ' no-data' : ''}`}
         disabled={!onOpen}
         onClick={() => onOpen?.(a)}
-        aria-label={`${label}, ocupado por ${client?.pet_name ?? a.pet_name}`}
+        aria-label={`${label}, ocupado por ${client?.pet_name ?? a.pet_name}${noData ? ', faltan datos del cliente' : ''}`}
       >
         <span className="slot-time">{label}</span>
         <strong>{client?.pet_name ?? a.pet_name}</strong>
@@ -138,6 +143,11 @@ export function WeekSchedule({
       <p className="slot-legend">
         <span className="legend-dot free" /> Disponible
         <span className="legend-dot busy" /> Ocupado
+        {hasNoData && (
+          <>
+            <span className="legend-dot no-data" /> Sin datos
+          </>
+        )}
       </p>
     </div>
   )

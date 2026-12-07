@@ -33,6 +33,7 @@ import {
   daysSince,
   findConflict,
   isoDate,
+  missingClientData,
   readableDate,
   rebookTemplate,
   recurringAppointments,
@@ -59,6 +60,7 @@ export function AppointmentList({
     <div className="appointment-list">
       {appointments.map((a) => {
         const client = appointmentClient(a, data.clients)
+        const noData = missingClientData(a, data.clients)
         const link =
           client &&
           whatsapp(
@@ -70,7 +72,7 @@ export function AppointmentList({
           )
         return (
           <article
-            className={`appointment-row ${a.status === 'DONE' ? 'completed' : ''}`}
+            className={`appointment-row${a.status === 'DONE' ? ' completed' : ''}${noData ? ' no-data' : ''}`}
             key={a.id}
           >
             <div className="appointment-time">
@@ -89,6 +91,11 @@ export function AppointmentList({
                 {client?.owner_name ?? a.client_name}
                 {a.status === 'DONE' && ' · Completada'}
               </small>
+              {noData && (
+                <span className="no-data-badge">
+                  {client ? 'Faltan datos del cliente' : 'Sin cliente'}
+                </span>
+              )}
               {a.notes && <p className="appointment-notes">{a.notes}</p>}
             </div>
             <div className="row-actions">

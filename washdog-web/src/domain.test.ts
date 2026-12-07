@@ -19,6 +19,7 @@ import {
   goalRemaining,
   incomeByPaymentMethod,
   missingAppointments,
+  missingClientData,
   parseCoinQuantity,
   paymentMethodLabel,
   recurringAppointments,
@@ -203,6 +204,19 @@ describe("agenda y compatibilidad Android", () => {
         client,
       ]),
     ).toBeUndefined();
+  });
+  it("marca las citas sin cliente o con cliente sin datos", () => {
+    const withPhone = { ...client, phone: "8112345678" };
+    expect(missingClientData(appointment, [withPhone])).toBe(false);
+    expect(
+      missingClientData(
+        { ...appointment, client_id: "", client_name: "Por confirmar", pet_name: "Apartado" },
+        [withPhone],
+      ),
+    ).toBe(true);
+    expect(missingClientData(appointment, [])).toBe(true);
+    expect(missingClientData(appointment, [{ ...withPhone, phone: " " }])).toBe(true);
+    expect(missingClientData(appointment, [{ ...withPhone, owner_name: "" }])).toBe(true);
   });
   it("solo recuerda clientes atrasados sin citas pendientes", () => {
     expect(clientsToRemind([client], [appointment], "2026-10-23")).toEqual([]);
