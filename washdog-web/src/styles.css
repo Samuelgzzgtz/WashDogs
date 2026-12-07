@@ -2643,3 +2643,36 @@ small {
 .closed-chip::first-letter {
   text-transform: uppercase;
 }
+
+/* Citas agendadas a las que les faltan datos del cliente (apartados "Por
+   confirmar", cliente borrado o sin teléfono): morado, para completarlas. */
+.slot.busy.no-data,
+.month-slot.busy.no-data {
+  background: #f1ebfb;
+  border-color: #8b5cd6;
+  border-style: dashed;
+  color: #5b2fa3;
+}
+.legend-dot.no-data {
+  background: #f1ebfb;
+  border: 1px dashed #8b5cd6;
+}
+.appointment-row.no-data,
+.today-appointment.no-data {
+  border-left: 4px solid #8b5cd6;
+  background: #f8f4fe;
+  padding-left: 14px;
+  padding-right: 10px;
+  border-radius: 0 8px 8px 0;
+}
+.no-data-badge {
+  display: block;
+  width: fit-content;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e6dcf8;
+  color: #5b2fa3;
+  font-size: 11px;
+  font-weight: 600;
+}

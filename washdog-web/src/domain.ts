@@ -81,6 +81,17 @@ export function appointmentClient(appointment: Appointment, clients: Client[]) {
   );
 }
 
+/**
+ * La cita ocupa horario pero le faltan datos del cliente: no está ligada a
+ * ningún cliente (apartado "Por confirmar", cliente borrado) o el cliente
+ * no tiene nombre del dueño o teléfono. Se pintan de otro color para
+ * completarlas.
+ */
+export function missingClientData(appointment: Appointment, clients: Client[]) {
+  const client = appointmentClient(appointment, clients);
+  return !client || !client.owner_name.trim() || !client.phone.trim();
+}
+
 export function findConflict(
   candidate: Appointment,
   existing: Appointment[],

@@ -24,6 +24,7 @@ import { useData } from "./data/useData";
 import type { Snapshot } from "./data/types";
 import {
   appointmentClient,
+  missingClientData,
   clientsToRemind,
   isoDate,
   readableDate,
@@ -367,13 +368,23 @@ function Dashboard({
           ) : (
             appointments.map((a) => {
               const client = appointmentClient(a, data.clients);
+              const noData = missingClientData(a, data.clients);
               return (
-                <a href="#agenda" className="today-appointment" key={a.id}>
+                <a
+                  href="#agenda"
+                  className={`today-appointment${noData ? " no-data" : ""}`}
+                  key={a.id}
+                >
                   <span className="today-time">{a.time}</span>
                   <div>
                     <h3>{client?.pet_name ?? a.pet_name}</h3>
                     <p>{a.service}</p>
                     <small>{client?.owner_name ?? a.client_name}</small>
+                    {noData && (
+                      <span className="no-data-badge">
+                        {client ? "Faltan datos del cliente" : "Sin cliente"}
+                      </span>
+                    )}
                   </div>
                   <span
                     className={`appointment-state ${a.status === "DONE" ? "done" : ""}`}

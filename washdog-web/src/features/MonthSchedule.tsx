@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Appointment, Client } from '../data/types'
-import { appointmentClient, isoDate } from '../domain'
+import { appointmentClient, isoDate, missingClientData } from '../domain'
 import {
   monthSchedule,
   shiftMonth,
@@ -64,6 +64,13 @@ export function MonthSchedule({
   )
   const busy = days.reduce(
     (n, d) => n + d.cells.filter((c) => c.appointment).length + d.extras.length,
+    0,
+  )
+  const noDataCount = days.reduce(
+    (n, d) =>
+      n +
+      [...d.cells.flatMap((c) => (c.appointment ? [c.appointment] : [])), ...d.extras]
+        .filter((a) => missingClientData(a, clients)).length,
     0,
   )
   return (
@@ -147,18 +154,19 @@ export function MonthSchedule({
                         if (a) {
                           const pet =
                             appointmentClient(a, clients)?.pet_name ?? a.pet_name
+                          const noData = missingClientData(a, clients)
                           return (
                             <button
                               type="button"
                               key={cell.slot.time}
-                              className="month-slot busy"
+                              className={`month-slot busy${noData ? ' no-data' : ''}`}
                               disabled={!onOpenDay && !onOpenAppointment}
                               onClick={() =>
                                 onOpenAppointment
                                   ? onOpenAppointment(a)
                                   : onOpenDay?.(day.date)
                               }
-                              aria-label={`${label}, ocupado por ${pet}`}
+                              aria-label={`${label}, ocupado por ${pet}${noData ? ', faltan datos del cliente' : ''}`}
                               title={`${label} · ${pet}`}
                             >
                               <s>{slotShort(cell.slot.time)}</s>
@@ -189,14 +197,14 @@ export function MonthSchedule({
                         <button
                           type="button"
                           key={a.id}
-                          className="month-slot busy extra"
+                          className={`month-slot busy extra${missingClientData(a, clients) ? ' no-data' : ''}`}
                           disabled={!onOpenDay && !onOpenAppointment}
                           onClick={() =>
                             onOpenAppointment
                               ? onOpenAppointment(a)
                               : onOpenDay?.(day.date)
                           }
-                          aria-label={`${slotLabel(a.time)}, cita fuera de horario`}
+                          aria-label={`${slotLabel(a.time)}, cita fuera de horario${missingClientData(a, clients) ? ', faltan datos del cliente' : ''}`}
                           title={`${slotLabel(a.time)} · ${a.pet_name}`}
                         >
                           <s>{slotShort(a.time)}</s>
@@ -214,6 +222,11 @@ export function MonthSchedule({
       <p className="slot-legend">
         <span className="legend-dot free" /> Disponible
         <span className="legend-dot busy" /> Ocupado
+        {noDataCount > 0 && (
+          <>
+            <span className="legend-dot no-data" /> Sin datos ({noDataCount})
+          </>
+        )}
         {requested.length > 0 && (
           <>
             <span className="legend-dot requested" /> Solicitado
