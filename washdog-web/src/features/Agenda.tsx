@@ -1,147 +1,31 @@
 import { useState } from 'react'
 import {
   CalendarPlus,
-  Check,
   ChevronLeft,
   ChevronRight,
   MessageCircle,
-  Pencil,
   Plus,
-  Repeat2,
-  Trash2,
 } from 'lucide-react'
-import { Empty, Field, Modal, MoneyInput } from '../components'
+import { Empty } from '../components'
 import { WeekSchedule } from './WeekSchedule'
 import { MonthSchedule } from './MonthSchedule'
-import { ClientPicker } from './ClientPicker'
 import { ClientForm } from './Clients'
+import { AppointmentForm } from './AppointmentForm'
+import { AppointmentList, useAppointmentActions } from './AppointmentActions'
 import type { PickedSlot } from './WeekSchedule'
-import { lastService } from '../quickBook'
-import { slotLabel } from '../schedule'
-import type {
-  Appointment,
-  Client,
-  PaymentMethod,
-  Snapshot,
-} from '../data/types'
-import { deleteRow, errorMessage, saveRow, useSave } from '../data/useData'
-import { supabase } from '../data/supabase'
+import type { Client, Snapshot } from '../data/types'
 import {
   addDays,
-  appointmentClient,
   clientsToRemind,
   daysSince,
-  findConflict,
   isoDate,
   readableDate,
   rebookTemplate,
-  recurringAppointments,
-  services,
   whatsapp,
 } from '../domain'
 
-export function AppointmentList({
-  appointments,
-  data,
-  onEdit,
-  onDelete,
-  onComplete,
-  onStop,
-}: {
-  appointments: Appointment[]
-  data: Snapshot
-  onEdit: (a: Appointment) => void
-  onDelete: (a: Appointment) => void
-  onComplete: (a: Appointment) => void
-  onStop: (a: Appointment) => void
-}) {
-  return (
-    <div className="appointment-list">
-      {appointments.map((a) => {
-        const client = appointmentClient(a, data.clients)
-        const link =
-          client &&
-          whatsapp(
-            client.phone,
-            data.settings.tpl_confirm,
-            client.owner_name,
-            readableDate(a.date),
-            a.time,
-          )
-        return (
-          <article
-            className={`appointment-row ${a.status === 'DONE' ? 'completed' : ''}`}
-            key={a.id}
-          >
-            <div className="appointment-time">
-              <strong>{a.time}</strong>
-              <span>{a.end_time || '1 h'}</span>
-            </div>
-            <div className="appointment-info">
-              <h3>
-                {client?.pet_name ?? a.pet_name}
-                {a.repeat_every_days && (
-                  <Repeat2 size={15} aria-label="Cita recurrente" />
-                )}
-              </h3>
-              <p>{a.service}</p>
-              <small>
-                {client?.owner_name ?? a.client_name}
-                {a.status === 'DONE' && ' · Completada'}
-              </small>
-              {a.notes && <p className="appointment-notes">{a.notes}</p>}
-            </div>
-            <div className="row-actions">
-              {link && (
-                <a
-                  className="icon-button"
-                  href={link}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`Confirmar por WhatsApp a ${a.pet_name}`}
-                >
-                  <MessageCircle size={18} />
-                </a>
-              )}
-              {a.status !== 'DONE' && (
-                <button
-                  className="icon-button"
-                  aria-label={`Completar cita de ${a.pet_name}`}
-                  onClick={() => onComplete(a)}
-                >
-                  <Check size={19} />
-                </button>
-              )}
-              <button
-                className="icon-button"
-                aria-label={`Editar cita de ${a.pet_name}`}
-                onClick={() => onEdit(a)}
-              >
-                <Pencil size={17} />
-              </button>
-              {a.repeat_every_days && (
-                <button
-                  className="icon-button"
-                  aria-label={`Detener recurrencia de ${a.pet_name}`}
-                  onClick={() => onStop(a)}
-                >
-                  <Repeat2 size={17} />
-                </button>
-              )}
-              <button
-                className="icon-button danger"
-                aria-label={`Eliminar cita de ${a.pet_name}`}
-                onClick={() => onDelete(a)}
-              >
-                <Trash2 size={17} />
-              </button>
-            </div>
-          </article>
-        )
-      })}
-    </div>
-  )
-}
+// Para quien importaba el formulario desde aquí.
+export { AppointmentForm }
 
 // Rangos que no se traslapan: cada cliente aparece en un solo grupo.
 const REMIND_OPTIONS = [
@@ -280,20 +164,10 @@ export function Agenda({
   const [preset, setPreset] = useState<{ time: string; end: string } | null>(
     null,
   )
-  const [editing, setEditing] = useState<Appointment | 'new' | null>(
+  const [editing, setEditing] = useState<'new' | null>(
     initialNew ? 'new' : null,
   )
-  const [action, setAction] = useState<{
-    a: Appointment
-    type: 'delete' | 'complete' | 'stop'
-  } | null>(null)
-  // Al completar una cita se puede registrar el cobro en el mismo paso.
-  const [charge, setCharge] = useState<{
-    register: boolean
-    amount: string
-    method: PaymentMethod
-  }>({ register: true, amount: '', method: 'CASH' })
-  const save = useSave(uid)
+  const actions = useAppointmentActions(data, uid)
   const dayAppointments = data.appointments
     .filter((a) => a.date === date)
     .sort((a, b) => a.time.localeCompare(b.time))
@@ -368,6 +242,7 @@ export function Agenda({
           date={date}
           onDateChange={setDate}
           onPick={pickSlot}
+          onOpenAppointment={actions.onOpen}
           onOpenDay={(day) => {
             setDate(day)
             setView('dia')
@@ -383,10 +258,7 @@ export function Agenda({
           date={date}
           onDateChange={setDate}
           onPick={pickSlot}
-          onOpen={(a) => {
-            setDate(a.date)
-            setView('dia')
-          }}
+          onOpen={actions.onOpen}
         />
       )}
       {view === 'dia' && (
@@ -446,25 +318,7 @@ export function Agenda({
           <AppointmentList
             appointments={dayAppointments}
             data={data}
-            onEdit={setEditing}
-            onDelete={(a) => {
-              save.reset()
-              setAction({ a, type: 'delete' })
-            }}
-            onComplete={(a) => {
-              save.reset()
-              const price = services.find(([name]) => name === a.service)?.[1]
-              setCharge({
-                register: true,
-                amount: price ? String(price) : '',
-                method: 'CASH',
-              })
-              setAction({ a, type: 'complete' })
-            }}
-            onStop={(a) => {
-              save.reset()
-              setAction({ a, type: 'stop' })
-            }}
+            {...actions}
           />
           {!dayAppointments.length && (
             <Empty>
@@ -496,8 +350,7 @@ export function Agenda({
           uid={uid}
           date={date}
           preset={preset}
-          appointment={editing === 'new' ? undefined : editing}
-          initialClientId={editing === 'new' ? bookingFor : undefined}
+          initialClientId={bookingFor}
           onNewClient={(slot) => {
             setEditing(null)
             setNewClient({ slot })
@@ -505,6 +358,7 @@ export function Agenda({
           close={() => setEditing(null)}
         />
       )}
+      {actions.element}
       {newClient && (
         <ClientForm
           closedDays={data.closedDays}
@@ -515,416 +369,6 @@ export function Agenda({
           close={() => setNewClient(null)}
         />
       )}
-      {action && (
-        <Modal
-          title={
-            action.type === 'complete'
-              ? '¿Marcar como completada?'
-              : action.type === 'stop'
-                ? '¿Detener citas recurrentes?'
-                : '¿Eliminar esta cita?'
-          }
-          close={() => setAction(null)}
-          busy={save.isPending}
-        >
-          <p>
-            {action.a.pet_name} · {readableDate(action.a.date)} ·{' '}
-            {action.a.time}
-          </p>
-          <p>
-            {action.type === 'complete'
-              ? 'Se actualizará la última visita del cliente.'
-              : action.type === 'stop'
-                ? 'Se eliminarán las citas pendientes de esta serie a partir de hoy. Las visitas completadas se conservarán.'
-                : 'Se eliminará esta cita de todos tus dispositivos.'}
-          </p>
-          {action.type === 'complete' && (
-            <fieldset className="charge-box" disabled={save.isPending}>
-              <label className="check-row">
-                <input
-                  type="checkbox"
-                  checked={charge.register}
-                  onChange={(event) =>
-                    setCharge({ ...charge, register: event.target.checked })
-                  }
-                />
-                Registrar el ingreso de este servicio
-              </label>
-              {charge.register && (
-                <>
-                  <Field label="Monto cobrado">
-                    <MoneyInput
-                      inputMode="decimal"
-                      value={charge.amount}
-                      onChange={(event) =>
-                        setCharge({ ...charge, amount: event.target.value })
-                      }
-                    />
-                  </Field>
-                  <Field label="Forma de pago">
-                    <select
-                      value={charge.method}
-                      onChange={(event) =>
-                        setCharge({
-                          ...charge,
-                          method: event.target.value as PaymentMethod,
-                        })
-                      }
-                    >
-                      <option value="CASH">Efectivo</option>
-                      <option value="TRANSFER">
-                        Transferencia (incluye tarjeta)
-                      </option>
-                    </select>
-                  </Field>
-                </>
-              )}
-            </fieldset>
-          )}
-          {save.error && (
-            <p className="error" role="alert">
-              {errorMessage(save.error)}
-            </p>
-          )}
-          <div className="form-actions">
-            <button
-              className="secondary"
-              disabled={save.isPending}
-              onClick={() => setAction(null)}
-            >
-              Cancelar
-            </button>
-            <button
-              className="primary"
-              disabled={save.isPending}
-              onClick={() =>
-                save.mutate(
-                  async () => {
-                    if (action.type === 'delete')
-                      await deleteRow('appointments', action.a.id, uid)
-                    else if (action.type === 'complete') {
-                      const amount = Math.round(Number(charge.amount) * 100) / 100
-                      if (charge.register && !(amount > 0))
-                        throw new Error('Escribe cuánto cobraste o desmarca el ingreso.')
-                      await saveRow('appointments', {
-                        ...action.a,
-                        status: 'DONE',
-                        updated_at: new Date().toISOString(),
-                      })
-                      if (charge.register)
-                        await saveRow('transactions', {
-                          id: crypto.randomUUID(),
-                          user_id: uid,
-                          type: 'IN',
-                          amount,
-                          concept: action.a.service || 'Baño',
-                          detail: `${action.a.pet_name} · ${action.a.client_name}`.trim(),
-                          date: `${isoDate()}T${new Date().toTimeString().slice(0, 5)}`,
-                          payment_method: charge.method,
-                          updated_at: new Date().toISOString(),
-                        })
-                    }
-                    else {
-                      const { error } = await supabase!.rpc(
-                        'washdog_stop_series',
-                        {
-                          p_series_id: action.a.series_id!,
-                          p_today: isoDate(),
-                        },
-                      )
-                      if (error) throw error
-                    }
-                  },
-                  { onSuccess: () => setAction(null) },
-                )
-              }
-            >
-              {save.isPending ? 'Guardando…' : 'Confirmar'}
-            </button>
-          </div>
-        </Modal>
-      )}
     </>
-  )
-}
-
-export function AppointmentForm({
-  data,
-  uid,
-  date,
-  preset,
-  appointment,
-  initialClientId,
-  onNewClient,
-  onSaved,
-  close,
-}: {
-  data: Snapshot
-  uid: string
-  date: string
-  preset?: { time: string; end: string } | null
-  appointment?: Appointment
-  initialClientId?: string
-  /** Abre el alta de cliente pegando su mensaje, con el horario ya elegido. */
-  onNewClient?: (slot: PickedSlot | null) => void
-  /** Se llama cuando la cita quedó guardada (p. ej. para aceptar una solicitud). */
-  onSaved?: () => void
-  close: () => void
-}) {
-  const [validation, setValidation] = useState('')
-  const [id] = useState(() => appointment?.id ?? crypto.randomUUID())
-  const [seriesId] = useState(
-    () => appointment?.series_id ?? crypto.randomUUID(),
-  )
-  const save = useSave(uid)
-  const linked = appointment && appointmentClient(appointment, data.clients)
-  const [clientId, setClientId] = useState(linked?.id ?? initialClientId ?? '')
-  const client = data.clients.find((c) => c.id === clientId)
-  const serviceFor = (c: Client | undefined) =>
-    appointment?.service ??
-    (c && lastService(c, data.appointments)) ??
-    services[0][0]
-  const [service, setService] = useState(() => serviceFor(client))
-  // Con horario del calendario la fecha y las horas ya están puestas; se pueden cambiar.
-  const [editTime, setEditTime] = useState(!preset || Boolean(appointment))
-  return (
-    <Modal
-      title={appointment ? 'Editar cita' : 'Una cita, una colita feliz'}
-      close={close}
-      busy={save.isPending}
-    >
-      {!data.clients.length && (
-        <Empty>Primero añade un cliente desde la sección Clientes.</Empty>
-      )}
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          setValidation('')
-          const form = new FormData(event.currentTarget)
-          if (!client) {
-            setValidation(
-              'Selecciona un cliente disponible para guardar la cita.',
-            )
-            return
-          }
-          const every = Number(form.get('repeat')) || null
-          const base: Appointment = {
-            id,
-            user_id: uid,
-            client_id: client.id,
-            client_name: client.owner_name,
-            pet_name: client.pet_name,
-            service: String(form.get('service')),
-            time: String(form.get('time')),
-            end_time: String(form.get('end')),
-            date: String(form.get('date')),
-            notes: String(form.get('notes')).trim(),
-            status: appointment?.status ?? 'SCHEDULED',
-            repeat_every_days: appointment
-              ? appointment.repeat_every_days
-              : every,
-            series_id: appointment
-              ? appointment.series_id
-              : every
-                ? seriesId
-                : null,
-            updated_at: new Date().toISOString(),
-          }
-          if (base.end_time <= base.time) {
-            setValidation(
-              'La hora de salida debe ser posterior a la de llegada.',
-            )
-            return
-          }
-          const rows = appointment ? [base] : recurringAppointments(base)
-          const conflict = rows
-            .map((row) => findConflict(row, data.appointments))
-            .find(Boolean)
-          if (conflict) {
-            setValidation(
-              `Ese horario coincide con ${conflict.pet_name} el ${readableDate(conflict.date)} a las ${conflict.time}.`,
-            )
-            return
-          }
-          save.mutate(
-            async () => {
-              const { data: saved, error } = await supabase!
-                .from('appointments')
-                .upsert(rows)
-                .select('id')
-              if (error) throw error
-              if (saved?.length !== rows.length)
-                throw new Error('WASHDOG_STALE')
-            },
-            {
-              onSuccess: () => {
-                onSaved?.()
-                close()
-              },
-            },
-          )
-        }}
-      >
-        <fieldset disabled={save.isPending}>
-          {appointment && linked ? (
-            <Field label="Mascota y cliente">
-              <select
-                name="client"
-                required
-                value={clientId}
-                onChange={(event) => setClientId(event.target.value)}
-              >
-                <option value="" disabled>
-                  Selecciona un cliente
-                </option>
-                {clientId && !client && (
-                  <option value={clientId} disabled>
-                    Cliente eliminado
-                  </option>
-                )}
-                {[...data.clients]
-                  .sort((a, b) => a.pet_name.localeCompare(b.pet_name, 'es'))
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.pet_name} · {c.owner_name}
-                    </option>
-                  ))}
-              </select>
-            </Field>
-          ) : (
-            <div className="field">
-              <span>Mascota y cliente</span>
-              <ClientPicker
-                clients={data.clients}
-                appointments={data.appointments}
-                value={client}
-                onChange={(c) => {
-                  setClientId(c?.id ?? '')
-                  setService(serviceFor(c))
-                }}
-                onNewClient={
-                  onNewClient &&
-                  (() =>
-                    onNewClient(
-                      appointment
-                        ? {
-                            date: appointment.date,
-                            slot: {
-                              time: appointment.time,
-                              end: appointment.end_time || appointment.time,
-                            },
-                          }
-                        : preset
-                          ? { date, slot: { time: preset.time, end: preset.end } }
-                          : null,
-                    ))
-                }
-              />
-            </div>
-          )}
-          <Field label="Servicio">
-            <select
-              name="service"
-              value={service}
-              onChange={(event) => setService(event.target.value)}
-            >
-              {appointment &&
-                !services.some(([name]) => name === appointment.service) && (
-                  <option>{appointment.service}</option>
-                )}
-              {!appointment &&
-                !services.some(([name]) => name === service) && (
-                  <option>{service}</option>
-                )}
-              {services.map(([name]) => (
-                <option key={name}>{name}</option>
-              ))}
-            </select>
-          </Field>
-          {!editTime && preset && (
-            <div className="picked-time">
-              <div>
-                <strong>{readableDate(date)}</strong>
-                <small>
-                  {slotLabel(preset.time)} – {slotLabel(preset.end)}
-                </small>
-              </div>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setEditTime(true)}
-              >
-                Cambiar
-              </button>
-            </div>
-          )}
-          <div hidden={!editTime}>
-          <Field label="Fecha">
-            <input
-              type="date"
-              name="date"
-              required
-              defaultValue={appointment?.date ?? date}
-            />
-          </Field>
-          <div className="form-grid">
-            <Field label="Llegada">
-              <input
-                type="time"
-                name="time"
-                required
-                defaultValue={appointment?.time ?? preset?.time ?? '09:00'}
-              />
-            </Field>
-            <Field label="Salida">
-              <input
-                type="time"
-                name="end"
-                required
-                defaultValue={appointment?.end_time || preset?.end || '10:00'}
-              />
-            </Field>
-          </div>
-          </div>
-          {!appointment && (
-            <Field label="Repetir">
-              <select name="repeat">
-                <option value="">Una sola vez</option>
-                <option value="7">Cada semana</option>
-                <option value="14">Cada 2 semanas</option>
-                <option value="21">Cada 3 semanas</option>
-                <option value="30">Cada 30 días</option>
-              </select>
-            </Field>
-          )}
-          {appointment?.series_id && (
-            <p className="muted">
-              Este cambio se aplica solamente a esta cita.
-            </p>
-          )}
-          <Field label="Notas">
-            <textarea
-              name="notes"
-              rows={3}
-              maxLength={1500}
-              defaultValue={appointment?.notes}
-            />
-          </Field>
-          {(validation || save.error) && (
-            <p className="error" role="alert">
-              {validation || errorMessage(save.error)}
-            </p>
-          )}
-          <div className="form-actions">
-            <button type="button" className="secondary" onClick={close}>
-              Cancelar
-            </button>
-            <button className="primary" type="submit" disabled={!client}>
-              {save.isPending ? 'Guardando…' : 'Guardar cita'}
-            </button>
-          </div>
-        </fieldset>
-      </form>
-    </Modal>
   )
 }

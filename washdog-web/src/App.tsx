@@ -23,13 +23,16 @@ import { useAuth } from "./data/useAuth";
 import { useData } from "./data/useData";
 import type { Snapshot } from "./data/types";
 import {
-  appointmentClient,
   clientsToRemind,
   isoDate,
   readableDate,
   whatsapp,
 } from "./domain";
 import { Agenda } from "./features/Agenda";
+import {
+  AppointmentList,
+  useAppointmentActions,
+} from "./features/AppointmentActions";
 import { Bot } from "./features/Bot";
 import { useBot } from "./bot/useBot";
 import { Clients } from "./features/Clients";
@@ -300,6 +303,7 @@ function Dashboard({
     .sort((a, b) => a.time.localeCompare(b.time));
   const pending = appointments.filter((a) => a.status !== "DONE");
   const reminders = clientsToRemind(data.clients, data.appointments);
+  const actions = useAppointmentActions(data, uid);
   return (
     <>
       <div className="page-heading">
@@ -365,24 +369,11 @@ function Dashboard({
               </button>
             </Empty>
           ) : (
-            appointments.map((a) => {
-              const client = appointmentClient(a, data.clients);
-              return (
-                <a href="#agenda" className="today-appointment" key={a.id}>
-                  <span className="today-time">{a.time}</span>
-                  <div>
-                    <h3>{client?.pet_name ?? a.pet_name}</h3>
-                    <p>{a.service}</p>
-                    <small>{client?.owner_name ?? a.client_name}</small>
-                  </div>
-                  <span
-                    className={`appointment-state ${a.status === "DONE" ? "done" : ""}`}
-                  >
-                    {a.status === "DONE" ? "Lista" : "Pendiente"}
-                  </span>
-                </a>
-              );
-            })
+            <AppointmentList
+              appointments={appointments}
+              data={data}
+              {...actions}
+            />
           )}
         </section>
         <section className="reminders">
@@ -430,6 +421,7 @@ function Dashboard({
           )}
         </section>
       </div>
+      {actions.element}
       {type && (
         <TransactionForm uid={uid} type={type} close={() => setType(null)} />
       )}

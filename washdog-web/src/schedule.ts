@@ -43,6 +43,25 @@ const dayOfWeek = (date: string) => new Date(`${date}T12:00:00`).getDay();
 export const slotsForDate = (date: string): Slot[] =>
   weeklySlots[dayOfWeek(date)] ?? [];
 
+/**
+ * Junta los horarios elegidos de un día en bloques: los que van seguidos en la
+ * tabla de ese día quedan en una sola cita (de la llegada del primero a la
+ * salida del último); los sueltos, cada uno aparte. Horas que no existen ese día se ignoran.
+ */
+export function groupSlots(date: string, times: readonly string[]): Slot[] {
+  const day = slotsForDate(date);
+  const blocks: Slot[] = [];
+  let last = -2;
+  day.forEach((s, i) => {
+    if (!times.includes(s.time)) return;
+    if (i === last + 1 && blocks.length)
+      blocks[blocks.length - 1] = { ...blocks[blocks.length - 1], end: s.end };
+    else blocks.push({ ...s });
+    last = i;
+  });
+  return blocks;
+}
+
 /** Lunes de la semana que contiene la fecha (las semanas empiezan en lunes). */
 export const mondayOf = (date: string): string =>
   addDays(date, -((dayOfWeek(date) + 6) % 7));

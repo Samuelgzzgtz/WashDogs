@@ -5,16 +5,12 @@ import {
   Copy,
   CalendarOff,
   Lock,
-  UserPlus,
   ExternalLink,
-  MessageCircle,
   Share2,
-  Trash2,
   X,
 } from 'lucide-react'
 import type { Appointment, BotAlert, Snapshot } from '../data/types'
 import {
-  deleteRow,
   errorMessage,
   saveRow,
   setDayClosed,
@@ -22,18 +18,12 @@ import {
 } from '../data/useData'
 import { setAlertStatus, useBot, useBotSave } from '../bot/useBot'
 import { Empty, Modal } from '../components'
-import {
-  appointmentClient,
-  daysSince,
-  findConflict,
-  isoDate,
-  readableDate,
-  whatsapp,
-} from '../domain'
+import { HELD_CLIENT, daysSince, findConflict, isoDate } from '../domain'
 import { slotLabel, slotsForDate, type Slot } from '../schedule'
 import { PAGE_SOURCE, PUBLIC_SCHEDULE_URL, longDate } from '../publicSchedule'
 import { MonthSchedule } from './MonthSchedule'
-import { AppointmentForm } from './Agenda'
+import { AppointmentForm } from './AppointmentForm'
+import { useAppointmentActions } from './AppointmentActions'
 import { ClientForm } from './Clients'
 import type { PickedSlot } from './WeekSchedule'
 
@@ -46,10 +36,6 @@ const sinceLabel = (created: string) => {
   const days = daysSince(created.slice(0, 10), isoDate())
   return `hace ${days} día${days === 1 ? '' : 's'}`
 }
-
-/** Nombre de las citas apartadas sin cliente (visto bueno rápido desde una solicitud). */
-export const HELD_CLIENT = 'Por confirmar'
-const isHeld = (a: Appointment) => !a.client_id && a.client_name === HELD_CLIENT
 
 /** Cita que ocupa el horario ya, sin cliente; los datos se ponen después. */
 function heldAppointment(uid: string, date: string, slot: Slot): Appointment {
@@ -123,12 +109,10 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
     /** Cita apartada que se reemplaza al registrar al cliente. */
     replace?: string
   } | null>(null)
-  const [opened, setOpened] = useState<Appointment | null>(null)
-  const [completing, setCompleting] = useState<Appointment | null>(null)
+  const actions = useAppointmentActions(data, uid)
   const [dayMenu, setDayMenu] = useState<string | null>(null)
   const closedDays = data.closedDays ?? []
   const upcomingClosed = closedDays.filter((d) => d >= today).sort()
-  const [confirmCancel, setConfirmCancel] = useState(false)
 
   const requests = (bot.data?.alerts ?? [])
     .filter((a) => a.customer_name === PAGE_SOURCE && a.status === 'PENDING')
@@ -186,18 +170,6 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
       setCopied(false)
     }
   }
-
-  const openedClient = opened && appointmentClient(opened, data.clients)
-  const cancelNotice =
-    opened &&
-    openedClient &&
-    whatsapp(
-      openedClient.phone,
-      `Hola {{nombre}}, te escribimos de WashDog: tuvimos que cancelar la cita del {{fecha}} a las {{hora}}. ¿Te acomoda otro horario? Aquí ves los disponibles: ${publicUrl}`,
-      openedClient.owner_name,
-      readableDate(opened.date),
-      slotLabel(opened.time),
-    )
 
   return (
     <>
@@ -307,7 +279,7 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
             })}
           </div>
         )}
-        {(botSave.error || (!opened && save.error)) && (
+        {(botSave.error || save.error) && (
           <p className="error" role="alert">
             {errorMessage(botSave.error || save.error)}
           </p>
@@ -362,11 +334,7 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
             )
             setBooking({ slot, request })
           }}
-          onOpenAppointment={(a) => {
-            save.reset()
-            setConfirmCancel(false)
-            setOpened(a)
-          }}
+          onOpenAppointment={actions.onOpen}
         />
       </section>
 
@@ -384,19 +352,6 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
           close={() => setBooking(null)}
         />
       )}
-      {completing && (
-        <AppointmentForm
-          data={data}
-          uid={uid}
-          date={completing.date}
-          appointment={completing}
-          onNewClient={(slot) => {
-            setNewClient({ slot, replace: completing.id })
-            setCompleting(null)
-          }}
-          close={() => setCompleting(null)}
-        />
-      )}
       {newClient && (
         <ClientForm
           closedDays={closedDays}
@@ -409,87 +364,7 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
           close={() => setNewClient(null)}
         />
       )}
-      {opened && (
-        <Modal
-          title={`${openedClient?.pet_name ?? opened.pet_name} · ${slotLabel(opened.time)}`}
-          close={() => setOpened(null)}
-          busy={save.isPending}
-        >
-          <p>
-            {longDate(opened.date)} · {slotLabel(opened.time)}
-            {opened.end_time && ` a ${slotLabel(opened.end_time)}`}
-          </p>
-          <p>
-            {openedClient?.owner_name ?? opened.client_name} · {opened.service}
-          </p>
-          {opened.notes && <p className="appointment-notes">{opened.notes}</p>}
-          {confirmCancel && (
-            <p>
-              Se eliminará esta cita y el horario quedará libre en la página.
-              {opened.series_id && ' Solo esta cita; las demás de la serie siguen.'}
-            </p>
-          )}
-          {save.error && (
-            <p className="error" role="alert">
-              {errorMessage(save.error)}
-            </p>
-          )}
-          {isHeld(opened) && (
-            <p className="muted">
-              Apartado sin cliente. Cuando te mande sus datos, ponle el cliente.
-            </p>
-          )}
-          <div className="form-actions">
-            {isHeld(opened) && (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => {
-                  setCompleting(opened)
-                  setOpened(null)
-                }}
-              >
-                <UserPlus size={17} />
-                Poner cliente
-              </button>
-            )}
-            {cancelNotice && (
-              <a
-                className="secondary"
-                href={cancelNotice}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <MessageCircle size={17} />
-                Avisar
-              </a>
-            )}
-            {!confirmCancel ? (
-              <button
-                type="button"
-                className="primary destructive"
-                onClick={() => setConfirmCancel(true)}
-              >
-                <Trash2 size={17} />
-                Cancelar cita
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="primary destructive"
-                disabled={save.isPending}
-                onClick={() =>
-                  save.mutate(() => deleteRow('appointments', opened.id, uid), {
-                    onSuccess: () => setOpened(null),
-                  })
-                }
-              >
-                {save.isPending ? 'Cancelando…' : 'Sí, cancelar'}
-              </button>
-            )}
-          </div>
-        </Modal>
-      )}
+      {actions.element}
       {dayMenu && (() => {
         const isClosed = closedDays.includes(dayMenu)
         const dayAppointments = data.appointments.filter((a) => a.date === dayMenu)
@@ -504,11 +379,15 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
                 ? 'Este día está cerrado: no aparecen horarios en la app ni en la página de clientes.'
                 : 'Al cerrarlo, sus horarios desaparecen de la app y de la página de clientes, y nadie lo puede pedir.'}
             </p>
-            {!isClosed && dayAppointments.length > 0 && (
-              <p className="muted">
-                Ese día ya hay {dayAppointments.length}{' '}
-                {dayAppointments.length === 1 ? 'cita' : 'citas'}; no se borran.
-                Cancélalas aparte si hace falta.
+            {dayAppointments.length > 0 && (
+              <p className={isClosed ? 'error' : 'muted'}>
+                {isClosed ? 'Ojo: este día cerrado tiene' : 'Ese día ya hay'}{' '}
+                {dayAppointments.length === 1 ? 'una cita' : `${dayAppointments.length} citas`}:{' '}
+                {dayAppointments
+                  .sort((a, b) => a.time.localeCompare(b.time))
+                  .map((a) => `${a.pet_name} (${slotLabel(a.time)})`)
+                  .join(', ')}
+                . No se borran al cerrar; cancélalas o muévelas aparte.
               </p>
             )}
             {save.error && (

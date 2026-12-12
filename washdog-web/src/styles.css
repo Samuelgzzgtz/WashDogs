@@ -2643,3 +2643,63 @@ small {
 .closed-chip::first-letter {
   text-transform: uppercase;
 }
+
+/* Cita tocable: abre su ficha con todos los botones. */
+button.appointment-info {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+button.appointment-info:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+/* Ficha de la cita: botones grandes que se acomodan en el celular. */
+.sheet-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 22px;
+}
+.sheet-actions > * {
+  width: 100%;
+}
+.danger-text {
+  color: #964e5c;
+  border-color: #d9b7bd;
+}
+
+/* Horarios del día en "Nueva cita": se pueden tocar varios. */
+.slot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.slot-chip {
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid #bdc6ba;
+  background: transparent;
+  color: var(--green);
+  font-weight: 600;
+  font-size: 14px;
+}
+.slot-chip.on {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+.slot-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.slot-chip.taken:disabled {
+  text-decoration: line-through;
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   appointmentForSlot,
+  groupSlots,
   mondayOf,
   monthSchedule,
   monthStart,
@@ -251,5 +252,29 @@ describe("días cerrados", () => {
   it("si hay una cita en un día cerrado, se sigue viendo", () => {
     const week = weekSchedule("2026-12-21", [appointment({ date: "2026-12-24", time: "15:30" })], new Date("2026-12-01T00:00:00"), ["2026-12-24"]);
     expect(week[3].extras.map((a) => a.date)).toEqual(["2026-12-24"]);
+  });
+});
+
+describe("groupSlots", () => {
+  // 2026-12-14 es lunes (3:30, 5:00, 6:30); 2026-12-16 es miércoles (3:30, 5:00, 7:00).
+  it("junta horarios seguidos en una sola cita", () => {
+    expect(groupSlots("2026-12-14", ["18:30", "15:30", "17:00"])).toEqual([
+      { time: "15:30", end: "20:00" },
+    ]);
+  });
+  it("deja aparte los que no van seguidos", () => {
+    expect(groupSlots("2026-12-14", ["15:30", "18:30"])).toEqual([
+      { time: "15:30", end: "17:00" },
+      { time: "18:30", end: "20:00" },
+    ]);
+  });
+  it("considera seguidos los contiguos de la tabla aunque haya un hueco de media hora", () => {
+    expect(groupSlots("2026-12-16", ["17:00", "19:00"])).toEqual([
+      { time: "17:00", end: "20:30" },
+    ]);
+  });
+  it("ignora horas que no existen ese día", () => {
+    expect(groupSlots("2026-12-13", ["15:30"])).toEqual([]);
+    expect(groupSlots("2026-12-14", ["10:00"])).toEqual([]);
   });
 });
