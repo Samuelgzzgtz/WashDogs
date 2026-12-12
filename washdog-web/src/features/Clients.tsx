@@ -3,6 +3,7 @@ import {
   CalendarPlus,
   ClipboardPaste,
   MessageCircle,
+  Send,
   Pencil,
   Phone,
   Plus,
@@ -23,6 +24,8 @@ import {
   normalized,
   readableDate,
   whatsapp,
+  chatLink,
+  linkTarget,
 } from '../domain'
 import { appointmentForSlot, slotLabel } from '../schedule'
 import { WeekSchedule, type PickedSlot } from './WeekSchedule'
@@ -90,6 +93,7 @@ export function Clients({
             data.settings.tpl_welcome,
             client.owner_name,
           )
+          const chat = chatLink(client.phone, navigator.userAgent)
           return (
             <article className="client-row" key={client.id}>
               <div className="pet-avatar" aria-hidden="true">
@@ -127,15 +131,28 @@ export function Clients({
                     <CalendarPlus size={19} />
                   </button>
                 )}
+                {chat && (
+                  <a
+                    className="icon-button"
+                    href={chat}
+                    target={linkTarget(chat)}
+                    rel="noreferrer"
+                    aria-label={`Abrir el chat de ${client.owner_name}`}
+                    title="Abrir chat"
+                  >
+                    <MessageCircle size={19} />
+                  </a>
+                )}
                 {link && (
                   <a
                     className="icon-button"
                     href={link}
                     target="_blank"
                     rel="noreferrer"
-                    aria-label={`WhatsApp a ${client.owner_name}`}
+                    aria-label={`Mandar mensaje de bienvenida a ${client.owner_name}`}
+                    title="Mandar bienvenida"
                   >
-                    <MessageCircle size={19} />
+                    <Send size={18} />
                   </a>
                 )}
                 {client.phone && (
@@ -321,7 +338,9 @@ export function ClientForm({
   const saveClient = (row: Client) => {
     setNote('')
     const appointment = slot
-      ? appointmentForSlot(row, slot, uid, appointmentId)
+      ? // Al completar un apartado se reutiliza su id: un solo guardado lo
+        // reemplaza y, si falla, el horario sigue ocupado (antes se borraba primero).
+        appointmentForSlot(row, slot, uid, replaceAppointmentId ?? appointmentId)
       : null
     const others = appointments.filter((a) => a.id !== replaceAppointmentId)
     if (appointment && findConflict(appointment, others))
@@ -329,8 +348,6 @@ export function ClientForm({
     save.mutate(
       async () => {
         await saveRow('clients', row)
-        if (appointment && replaceAppointmentId)
-          await deleteRow('appointments', replaceAppointmentId, uid)
         if (appointment) await saveRow('appointments', appointment)
       },
       {

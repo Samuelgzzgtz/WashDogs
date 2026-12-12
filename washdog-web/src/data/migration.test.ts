@@ -15,6 +15,7 @@ const migration = [
   "20261114000200_bot_messages.sql",
   "20261128000000_payment_method.sql",
   "20261205000000_closed_days.sql",
+  "20261212000000_held_appointments.sql",
 ]
   .map((file) =>
     readFileSync(
@@ -550,6 +551,36 @@ describe("migración PostgreSQL y seguridad por usuario", () => {
         (await db.query("select * from public.appointment_series")).rows,
       ).toEqual([]);
     }
+  });
+  it("apartar un horario sin cliente lo ocupa y después se le pone el cliente con el mismo id", async () => {
+    const hold = () =>
+      db.query(
+        "insert into public.appointments(id,user_id,client_id,client_name,pet_name,time,end_time,date) values ('held',$1,'','Por confirmar','Apartado','15:30','17:00','2026-12-17')",
+        [owner],
+      );
+    await hold();
+    // El apartado bloquea el horario como cualquier cita.
+    await expect(
+      db.query(
+        "insert into public.appointments(id,user_id,client_id,client_name,pet_name,time,end_time,date) values ('other',$1,'c1','Samuel','Luna','16:00','17:00','2026-12-17')",
+        [owner],
+      ),
+    ).rejects.toThrow("WASHDOG_OVERLAP");
+    // Poner al cliente reutiliza el id: un solo guardado reemplaza el apartado.
+    await db.query(
+      "insert into public.appointments(id,user_id,client_id,client_name,pet_name,time,end_time,date) values ('held',$1,'c1','Samuel','Luna','15:30','17:00','2026-12-17') on conflict (id) do update set client_id = excluded.client_id, client_name = excluded.client_name, pet_name = excluded.pet_name",
+      [owner],
+    );
+    expect(
+      (await db.query("select id,client_id,pet_name from public.appointments")).rows,
+    ).toEqual([{ id: "held", client_id: "c1", pet_name: "Luna" }]);
+    // Solo el nombre reservado se acepta sin cliente.
+    await expect(
+      db.query(
+        "insert into public.appointments(id,user_id,client_id,client_name,pet_name,time,end_time,date) values ('orphan',$1,'','Nadie','X','10:00','11:00','2026-12-19')",
+        [owner],
+      ),
+    ).rejects.toThrow("WASHDOG_CLIENT_MISSING");
   });
   it("avisa si una cita llega antes que su cliente y permite reintentar después de subirlo", async () => {
     await expect(createAppointment("early", "not-uploaded")).rejects.toThrow(

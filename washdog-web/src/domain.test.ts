@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   appointmentClient,
+  chatLink,
   balanceByPaymentMethod,
   clientsToRemind,
   coinQuantities,
@@ -563,5 +564,18 @@ describe("balanceByPaymentMethod", () => {
         "2026-11",
       ),
     ).toEqual({ cash: 380, transfer: 300, unknown: 150 });
+  });
+});
+
+describe("chatLink", () => {
+  it("abre el chat sin mensaje con lada de México", () => {
+    expect(chatLink("81 1943 1315")).toBe("https://wa.me/528119431315");
+    expect(chatLink("123")).toBeNull();
+  });
+  it("en Android va a WhatsApp Business con wa.me de respaldo", () => {
+    const link = chatLink("8119431315", "Mozilla/5.0 (Linux; Android 10; K)")!;
+    expect(link).toContain("package=com.whatsapp.w4b");
+    expect(link).toContain("phone=528119431315");
+    expect(link).toContain(`S.browser_fallback_url=${encodeURIComponent("https://wa.me/528119431315")}`);
   });
 });

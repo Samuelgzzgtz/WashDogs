@@ -62,15 +62,44 @@ export function whatsapp(
   date = "",
   time = "",
 ): string | null {
-  let digits = phone.replace(/\D/g, "");
-  if (digits.length === 10) digits = `52${digits}`;
-  if (digits.length < 11 || digits.length > 15) return null;
+  const digits = whatsappNumber(phone);
+  if (!digits) return null;
   const message = template
     .replaceAll("{{nombre}}", name)
     .replaceAll("{{fecha}}", date)
     .replaceAll("{{hora}}", time);
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
+
+/** Nombre de las citas apartadas sin cliente (visto bueno rápido desde una solicitud). */
+export const HELD_CLIENT = "Por confirmar";
+export const isHeld = (a: Pick<Appointment, "client_id" | "client_name">) =>
+  !a.client_id && a.client_name === HELD_CLIENT;
+
+/** Número para WhatsApp (52 + 10 dígitos en México) o null si no es válido. */
+export function whatsappNumber(phone: string): string | null {
+  let digits = phone.replace(/\D/g, "");
+  if (digits.length === 10) digits = `52${digits}`;
+  return digits.length < 11 || digits.length > 15 ? null : digits;
+}
+
+/**
+ * Abre el chat con el cliente sin mensaje escrito. En Android va directo a
+ * WhatsApp Business (la app del negocio) y, si no está instalada, el
+ * navegador sigue con wa.me, que abre WhatsApp normal o pregunta cuál usar.
+ * En iPhone y computadora es wa.me: el sistema elige la app instalada.
+ */
+export function chatLink(phone: string, userAgent = ""): string | null {
+  const digits = whatsappNumber(phone);
+  if (!digits) return null;
+  const web = `https://wa.me/${digits}`;
+  if (!/Android/i.test(userAgent)) return web;
+  return `intent://send/?phone=${digits}#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=${encodeURIComponent(web)};end`;
+}
+
+/** Las ligas intent:// de Android se abren en la misma pestaña para no dejar una en blanco. */
+export const linkTarget = (href: string) =>
+  href.startsWith("intent:") ? undefined : "_blank";
 
 export function appointmentClient(appointment: Appointment, clients: Client[]) {
   return clients.find((client) =>
