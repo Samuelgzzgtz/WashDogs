@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import {
   Check,
   Copy,
@@ -9,18 +8,18 @@ import {
   Share2,
   X,
 } from 'lucide-react'
-import type { Appointment, BotAlert, Snapshot } from '../data/types'
+import type { Appointment, ScheduleRequest, Snapshot } from '../data/types'
 import {
   errorMessage,
   saveRow,
   setDayClosed,
   useSave,
 } from '../data/useData'
-import { setAlertStatus, useBot, useBotSave } from '../bot/useBot'
+import { answerRequest, useRequests } from '../data/useRequests'
 import { Empty, Modal } from '../components'
 import { HELD_CLIENT, daysSince, findConflict, isoDate } from '../domain'
 import { slotLabel, slotsForDate, type Slot } from '../schedule'
-import { PAGE_SOURCE, PUBLIC_SCHEDULE_URL, longDate } from '../publicSchedule'
+import { PUBLIC_SCHEDULE_URL, longDate } from '../publicSchedule'
 import { MonthSchedule } from './MonthSchedule'
 import { AppointmentForm } from './AppointmentForm'
 import { useAppointmentActions } from './AppointmentActions'
@@ -37,10 +36,13 @@ const sinceLabel = (created: string) => {
   return `hace ${days} día${days === 1 ? '' : 's'}`
 }
 
-/** Cita que ocupa el horario ya, sin cliente; los datos se ponen después. */
-function heldAppointment(uid: string, date: string, slot: Slot): Appointment {
+/**
+ * Cita que ocupa el horario ya, sin cliente; los datos se ponen después. Lleva
+ * el id de la solicitud para que reintentar no aparte dos veces.
+ */
+function heldAppointment(id: string, uid: string, date: string, slot: Slot): Appointment {
   return {
-    id: crypto.randomUUID(),
+    id,
     user_id: uid,
     client_id: '',
     client_name: HELD_CLIENT,
@@ -58,20 +60,20 @@ function heldAppointment(uid: string, date: string, slot: Slot): Appointment {
 }
 
 /** La cita que ya ocupa el horario pedido, si alguien lo agendó mientras tanto. */
-function takenBy(alert: BotAlert, appointments: Appointment[]) {
-  const slot = slotsForDate(alert.requested_date).find(
-    (s) => s.time === alert.requested_time,
+function takenBy(request: ScheduleRequest, appointments: Appointment[]) {
+  const slot = slotsForDate(request.requested_date).find(
+    (s) => s.time === request.requested_time,
   )
   if (!slot) return undefined
   return findConflict(
     {
-      id: `request-${alert.id}`,
-      user_id: alert.user_id,
+      id: `request-${request.id}`,
+      user_id: request.user_id,
       client_id: '',
       client_name: '',
       pet_name: '',
       service: '',
-      date: alert.requested_date,
+      date: request.requested_date,
       time: slot.time,
       end_time: slot.end,
       status: 'SCHEDULED',
@@ -91,21 +93,20 @@ function takenBy(alert: BotAlert, appointments: Appointment[]) {
  */
 export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
   const publicUrl = PUBLIC_SCHEDULE_URL
-  const bot = useBot(uid)
-  const botSave = useBotSave(uid)
+  const requestsQuery = useRequests(uid)
+  const requests = requestsQuery.data ?? []
   const save = useSave(uid)
-  const queryClient = useQueryClient()
   const today = isoDate()
   const [date, setDate] = useState(today)
   const [copied, setCopied] = useState(false)
   // Cita nueva desde una solicitud o desde un horario libre del calendario.
   const [booking, setBooking] = useState<{
     slot: PickedSlot
-    request?: BotAlert
+    request?: ScheduleRequest
   } | null>(null)
   const [newClient, setNewClient] = useState<{
     slot: PickedSlot | null
-    request?: BotAlert
+    request?: ScheduleRequest
     /** Cita apartada que se reemplaza al registrar al cliente. */
     replace?: string
   } | null>(null)
@@ -114,34 +115,24 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
   const closedDays = data.closedDays ?? []
   const upcomingClosed = closedDays.filter((d) => d >= today).sort()
 
-  const requests = (bot.data?.alerts ?? [])
-    .filter((a) => a.customer_name === PAGE_SOURCE && a.status === 'PENDING')
-    .sort((a, b) =>
-      `${a.requested_date}${a.requested_time}`.localeCompare(
-        `${b.requested_date}${b.requested_time}`,
-      ),
-    )
-  const accept = (request?: BotAlert) => {
-    if (request) botSave.mutate(() => setAlertStatus(request, 'ACCEPTED'))
+  const accept = (request?: ScheduleRequest) => {
+    if (request) save.mutate(() => answerRequest(request, 'ACCEPTED'))
   }
   // Visto bueno de un toque: el horario se ocupa ya y se tacha en la página.
-  const hold = (request: BotAlert) => {
+  const hold = (request: ScheduleRequest) => {
     const picked = slotOf(request)
     if (!picked) return
-    save.mutate(
-      async () => {
-        await saveRow('appointments', heldAppointment(uid, picked.date, picked.slot))
-        await setAlertStatus(request, 'ACCEPTED')
-      },
-      {
-        onSuccess: () =>
-          void queryClient.invalidateQueries({ queryKey: ['washdog-bot', uid] }),
-      },
-    )
+    save.mutate(async () => {
+      await saveRow(
+        'appointments',
+        heldAppointment(request.id, uid, picked.date, picked.slot),
+      )
+      await answerRequest(request, 'ACCEPTED')
+    })
   }
-  const dismiss = (request: BotAlert) =>
-    botSave.mutate(() => setAlertStatus(request, 'REJECTED'))
-  const slotOf = (request: BotAlert): PickedSlot | null => {
+  const dismiss = (request: ScheduleRequest) =>
+    save.mutate(() => answerRequest(request, 'REJECTED'))
+  const slotOf = (request: ScheduleRequest): PickedSlot | null => {
     const slot = slotsForDate(request.requested_date).find(
       (s) => s.time === request.requested_time,
     )
@@ -215,7 +206,7 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
           pones al cliente después; <strong>Agendar</strong> lo registra ya con
           sus datos (pegando su mensaje).
         </p>
-        {bot.isError && (
+        {requestsQuery.isError && (
           <p className="error" role="alert">
             No se pudieron cargar las solicitudes.
           </p>
@@ -226,7 +217,6 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
           <div className="request-list">
             {requests.map((r) => {
               const taken = takenBy(r, data.appointments)
-              const past = r.requested_date < today
               return (
                 <article className="request-row" key={r.id}>
                   <div>
@@ -235,18 +225,16 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
                     <small>
                       {taken
                         ? `Ya lo ocupa ${taken.pet_name}`
-                        : past
-                          ? 'Ese día ya pasó'
-                          : `Pedido ${sinceLabel(r.created_at)}`}
+                        : `Pedido ${sinceLabel(r.created_at)}`}
                     </small>
                   </div>
                   <div className="row-actions">
-                    {!taken && !past && slotOf(r) && (
+                    {!taken && slotOf(r) && (
                       <>
                         <button
                           type="button"
                           className="primary small"
-                          disabled={botSave.isPending || save.isPending}
+                          disabled={save.isPending}
                           onClick={() => hold(r)}
                           title="Ocupa el horario ya; los datos los pones después"
                         >
@@ -256,7 +244,7 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
                         <button
                           type="button"
                           className="secondary small"
-                          disabled={botSave.isPending || save.isPending}
+                          disabled={save.isPending}
                           onClick={() => setBooking({ slot: slotOf(r)!, request: r })}
                         >
                           <Check size={16} />
@@ -268,7 +256,7 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
                       type="button"
                       className="icon-button"
                       aria-label={`Descartar solicitud del ${longDate(r.requested_date)} a las ${slotLabel(r.requested_time)}`}
-                      disabled={botSave.isPending}
+                      disabled={save.isPending}
                       onClick={() => dismiss(r)}
                     >
                       <X size={18} />
@@ -279,9 +267,9 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
             })}
           </div>
         )}
-        {(botSave.error || save.error) && (
+        {save.error && (
           <p className="error" role="alert">
-            {errorMessage(botSave.error || save.error)}
+            {errorMessage(save.error)}
           </p>
         )}
       </section>

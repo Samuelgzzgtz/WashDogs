@@ -12,13 +12,16 @@ import {
  * (washdog-horario/, su propio proyecto de Vercel) y llama aquí desde su
  * servidor con la llave HORARIO_PROXY_SECRET. El navegador del cliente nunca ve
  * esta dirección. Devuelve SOLO si cada horario está libre u ocupado, nunca
- * nombres ni datos de clientes. La cuenta es la del negocio (BOT_OWNER_ID o SCHEDULE_OWNER_ID).
+ * nombres ni datos de clientes. La cuenta es la del negocio (ver ownerId).
  * GET /api/horario?mes=2026-12
  * POST /api/horario {date, time}: el cliente tocó "Pedir por WhatsApp". Se guarda
- * como solicitud pendiente (aviso del bot, kind BOOKING) y llega notificación.
+ * como solicitud pendiente (tabla bot_alerts) y llega notificación.
  * No aparta nada: el horario sigue libre hasta que el negocio guarda la cita.
  */
 const env = (name: string) => process.env[name]?.trim() ?? "";
+
+/** Cuenta del negocio. BOT_OWNER_ID es el nombre viejo de la variable y sigue puesto en Vercel. */
+const ownerId = () => env("SCHEDULE_OWNER_ID") || env("BOT_OWNER_ID");
 
 const reply = (body: unknown, status = 200, cache = "no-store") =>
   new Response(JSON.stringify(body), {
@@ -56,7 +59,7 @@ const todayMonterrey = () => new Date(Date.now() - 6 * 3600_000);
 
 export async function GET(request: Request) {
   if (!allowed(request)) return reply({ error: "No autorizado." }, 401);
-  const owner = env("SCHEDULE_OWNER_ID") || env("BOT_OWNER_ID");
+  const owner = ownerId();
   const db = asService();
   if (!owner || !db) return reply({ error: "Horario no configurado." }, 500);
 
@@ -129,7 +132,7 @@ const HOURLY_LIMIT = 20;
 
 export async function POST(request: Request) {
   if (!allowed(request)) return reply({ error: "No autorizado." }, 401);
-  const owner = env("SCHEDULE_OWNER_ID") || env("BOT_OWNER_ID");
+  const owner = ownerId();
   const db = asService();
   if (!owner || !db) return reply({ error: "Horario no configurado." }, 500);
   const body = (await request.json().catch(() => null)) as { date?: unknown; time?: unknown } | null;

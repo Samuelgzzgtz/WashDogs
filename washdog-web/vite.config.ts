@@ -59,7 +59,7 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
-        // Push notifications (avisos del bot) live in a small hand-written script.
+        // Las notificaciones viven en un script aparte, escrito a mano.
         importScripts: ['push-sw.js'],
       },
     }),

@@ -11,8 +11,8 @@ export async function POST(request: Request) {
   if (error || !data.user) return json({ error: "Sesión no válida." }, 401);
   const result = await pushToUser(db, data.user.id, {
     title: "🐶 Avisos de Washdog activados",
-    body: "Aquí te van a llegar los clientes que quieren agendar o que piden para hoy.",
-    url: "/#bot",
+    body: "Aquí te van a llegar los horarios que pidan tus clientes.",
+    url: "/#horario",
     tag: "washdog-test",
   });
   return json(result);

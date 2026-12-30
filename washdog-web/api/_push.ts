@@ -24,7 +24,7 @@ export function asUser(token: string): SupabaseClient {
   });
 }
 
-/** Cliente con la llave de servicio, solo para el bot (no hay usuario con sesión). */
+/** Cliente con la llave de servicio, solo para lo que pide la página pública (no hay usuario con sesión). */
 export function asService(): SupabaseClient | null {
   const key = env("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl() || !key) return null;

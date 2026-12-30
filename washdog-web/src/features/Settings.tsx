@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { LogOut } from 'lucide-react'
 import { Field, InstallApp, Modal } from '../components'
+import { Notifications } from './Notifications'
 import type { Settings as UserSettings } from '../data/types'
 import { errorMessage, saveRow, useSave } from '../data/useData'
 
@@ -97,6 +98,7 @@ export function Settings({
           </fieldset>
         </form>
       </section>
+      <Notifications uid={settings.user_id} />
       <section className="settings-section">
         <h2>Washdog, siempre contigo</h2>
         <p>

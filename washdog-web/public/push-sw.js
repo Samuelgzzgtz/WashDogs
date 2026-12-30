@@ -13,7 +13,7 @@ self.addEventListener('push', (event) => {
       badge: '/icons/icon-192.png',
       tag: data.tag || undefined,
       renotify: Boolean(data.tag),
-      data: { url: data.url || '/#bot' },
+      data: { url: data.url || '/#horario' },
     }),
   )
 })
@@ -21,7 +21,7 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const url = new URL(
-    (event.notification.data && event.notification.data.url) || '/#bot',
+    (event.notification.data && event.notification.data.url) || '/#horario',
     self.location.origin,
   ).href
   event.waitUntil(

@@ -10,7 +10,7 @@ export type Client = {
   phone: string;
   address: string;
   nervous: boolean;
-  /** Talla del perro, para calcular cuánto dura el servicio. Vacío = sin capturar. */
+  /** Talla del perro. Vacío = sin capturar. */
   size: "" | "PEQUENO" | "MEDIANO" | "GRANDE" | "JUMBO";
   /** Tipo de pelo (sobre todo para gatos). Vacío = sin capturar. */
   coat: "" | "CORTO" | "LARGO";
@@ -82,16 +82,11 @@ export type AppointmentSeries = {
   template: Appointment;
   stopped_at: string;
 };
-export type BotConfigRow = {
-  user_id: string;
-  /** Ver `BotConfig` en src/bot/config.ts. */
-  config: Record<string, unknown>;
-  updated_at: string;
-};
-export type BotAlert = {
+/** Horario pedido desde la página de clientes (tabla `bot_alerts`; el nombre es histórico). */
+export type ScheduleRequest = {
   id: string;
   user_id: string;
-  kind: "BOOKING" | "SAME_DAY" | "OUT_OF_ZONE" | "REVIEW" | "TEST";
+  kind: "BOOKING";
   phone: string;
   customer_name: string;
   summary: string;
@@ -133,8 +128,7 @@ export type Database = {
       user_settings: Table<Settings>;
       tombstones: Table<Tombstone>;
       appointment_series: Table<AppointmentSeries>;
-      bot_config: Table<BotConfigRow>;
-      bot_alerts: Table<BotAlert>;
+      bot_alerts: Table<ScheduleRequest>;
       push_subscriptions: Table<PushSubscriptionRow>;
       closed_days: Table<ClosedDay>;
     };

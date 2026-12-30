@@ -713,7 +713,7 @@ describe("migración PostgreSQL y seguridad por usuario", () => {
       ).rows,
     ).toEqual([{ address: "Av. Juárez 123", nervous: true }]);
   });
-  it("bot: talla y pelo con valores válidos; configuración, avisos y dispositivos aislados por cuenta", async () => {
+  it("talla y pelo con valores válidos; solicitudes de la página y dispositivos aislados por cuenta", async () => {
     expect(
       (await db.query("select size, coat from public.clients where id = 'c1'")).rows,
     ).toEqual([{ size: "", coat: "" }]);
@@ -722,10 +722,6 @@ describe("migración PostgreSQL y seguridad por usuario", () => {
       db.query("update public.clients set size = 'ENORME' where id = 'c1'"),
     ).rejects.toThrow(/check/);
 
-    await db.query(
-      "insert into public.bot_config(user_id, config, updated_at) values ($1, $2, '2026-11-14T10:00:00Z')",
-      [owner, JSON.stringify({ enabled: true })],
-    );
     await db.query(
       "insert into public.bot_alerts(id, user_id, kind, summary) values ('a1', $1, 'BOOKING', 'Jueves 5pm, perro grande')",
       [owner],
@@ -748,7 +744,7 @@ describe("migración PostgreSQL y seguridad por usuario", () => {
     ).rejects.toThrow(/row-level security/);
 
     await asUser(other);
-    for (const table of ["bot_config", "bot_alerts", "push_subscriptions"])
+    for (const table of ["bot_alerts", "push_subscriptions"])
       expect((await db.query(`select * from public.${table}`)).rows).toEqual([]);
     await db.exec("update public.bot_alerts set status = 'ACCEPTED'");
     await asUser(owner);

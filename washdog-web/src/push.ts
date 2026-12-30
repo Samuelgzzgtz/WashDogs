@@ -1,4 +1,4 @@
-import { supabase } from "../data/supabase";
+import { supabase } from "./data/supabase";
 
 export const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY?.trim() ?? "";
 
