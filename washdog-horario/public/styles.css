@@ -244,7 +244,8 @@ button.cal-slot.selected:hover {
   }
   .cal-head span[role='columnheader'] {
     padding: 9px 0;
-    font-size: 18px;
+    /* En tablet vertical, 18px cortaba "Miércoles" y las horas del sábado. */
+    font-size: clamp(12px, 1.75vw, 18px);
   }
   .cal-head .long {
     display: inline;
@@ -261,7 +262,7 @@ button.cal-slot.selected:hover {
     font-size: 21px;
   }
   .cal-slot {
-    font-size: 18px;
+    font-size: clamp(12px, 1.75vw, 18px);
     padding: 1px 6px;
   }
   .cal-slot .ampm {

@@ -10,15 +10,17 @@ const grid = $("grid");
 const weeksEl = $("weeks");
 const sheet = $("sheet");
 
-const now = new Date();
-const firstMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+const currentMonth = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+};
 const shift = (mes, n) => {
   const [y, m] = mes.split("-").map(Number);
   const d = new Date(y, m - 1 + n, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 };
-const lastMonth = shift(firstMonth, MAX_MONTHS_AHEAD);
 
+let firstMonth = currentMonth();
 let month = firstMonth;
 let data = null;
 let picked = null; // { date, time }
@@ -74,7 +76,7 @@ function render() {
   renderDecor();
   $("title").textContent = data?.title ?? "Horarios";
   $("prev").disabled = month <= firstMonth;
-  $("next").disabled = month >= lastMonth;
+  $("next").disabled = month >= shift(firstMonth, MAX_MONTHS_AHEAD);
   $("live").classList.toggle("off", failed);
   $("live-text").textContent = failed
     ? "Sin conexión. Reintentando…"
@@ -148,6 +150,12 @@ function renderSheet() {
 }
 
 async function load() {
+  // Página que se quedó abierta mientras cambiaba el mes: el anterior ya no existe.
+  firstMonth = currentMonth();
+  if (month < firstMonth) {
+    month = firstMonth;
+    data = null;
+  }
   try {
     const res = await fetch(`/api/horario?mes=${month}`, { cache: "no-store" });
     if (!res.ok) throw new Error(String(res.status));
@@ -170,7 +178,7 @@ $("prev").addEventListener("click", () => {
   load();
 });
 $("next").addEventListener("click", () => {
-  if (month >= lastMonth) return;
+  if (month >= shift(firstMonth, MAX_MONTHS_AHEAD)) return;
   month = shift(month, 1);
   data = null;
   render();
