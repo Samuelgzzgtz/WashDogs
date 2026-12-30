@@ -117,6 +117,7 @@ export function useAppointmentActions(data: Snapshot, uid: string) {
       {newClient && (
         <ClientForm
           closedDays={data.closedDays}
+          weekly={data.weekly}
           clients={data.clients}
           appointments={data.appointments}
           uid={uid}

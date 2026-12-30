@@ -82,7 +82,7 @@ export function AppointmentForm({
   // Cita nueva: día y horarios de la tabla elegidos (vacío = hora a mano).
   const [day, setDay] = useState(date)
   const [picked, setPicked] = useState<string[]>(() =>
-    !appointment && preset && slotsForDate(date).some((s) => s.time === preset.time)
+    !appointment && preset && slotsForDate(date, data.weekly).some((s) => s.time === preset.time)
       ? [preset.time]
       : [],
   )
@@ -90,8 +90,8 @@ export function AppointmentForm({
   const dayClosed = closedDays.includes(day)
   const today = isoDate()
   const now = new Date().toTimeString().slice(0, 5)
-  const daySlots = dayClosed ? [] : slotsForDate(day)
-  const blocks = groupSlots(day, picked)
+  const daySlots = dayClosed ? [] : slotsForDate(day, data.weekly)
+  const blocks = groupSlots(day, picked, data.weekly)
   const toggle = (time: string) =>
     setPicked((list) =>
       list.includes(time) ? list.filter((t) => t !== time) : [...list, time],

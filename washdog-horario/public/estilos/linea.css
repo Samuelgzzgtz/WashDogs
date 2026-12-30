@@ -1,0 +1,140 @@
+/* Una sola línea: el perrito del logo dibujado de un trazo, con nieve. */
+:root {
+  --cal-bg: #f3f6f4;
+  --cal-ink: #234337;
+  --cal-line: #cfdad4;
+  --cal-soft: #51695e;
+}
+.hero {
+  height: 346px;
+  overflow: hidden;
+  background: url(/estilos/linea-nieve.svg) center top / 640px 360px repeat-x;
+}
+.hero::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 2100px;
+  height: 340px;
+  transform: translateX(-61.7%) scale(0.6);
+  transform-origin: 61.7% 100%;
+  background: url(/estilos/linea.svg) center / 100% 100% no-repeat;
+}
+.cal-logo {
+  position: absolute;
+  left: 12px;
+  top: 8px;
+  width: 120px;
+}
+.word {
+  position: absolute;
+  left: 14px;
+  top: 62px;
+  font: 400 66px/1 var(--cal-title);
+  letter-spacing: -0.02em;
+}
+.year {
+  position: absolute;
+  z-index: 3;
+  right: 6px;
+  top: 8px;
+  font: 400 21px/1 var(--cal-title);
+}
+.wrap {
+  padding-top: 12px;
+}
+.cal-table,
+.cal-row {
+  gap: 0;
+}
+.cal-head span[role='columnheader'] {
+  background: none;
+  color: var(--cal-ink);
+}
+.cal-cell {
+  border: 0;
+  border-top: 1.5px solid var(--cal-ink);
+}
+.cal-cell.outside {
+  border-top-color: var(--cal-line);
+}
+.cal-day {
+  align-self: flex-start;
+  margin-left: 4px;
+  padding: 0;
+  font: 400 19px/1.2 var(--cal-title);
+}
+.cal-cell.today .cal-day {
+  box-shadow: 0 2px 0 #d2402f;
+}
+.cal-slot.taken {
+  color: #71867b;
+  font-weight: 500;
+}
+.cal-slot.taken::after {
+  left: -3px;
+  right: -3px;
+  height: 96%;
+  transform: translateY(-50%);
+  background: url(/estilos/linea-raya.svg) center / 100% 100%;
+}
+@media (min-width: 720px) {
+  .hero {
+    height: 350px;
+  }
+  .hero::after {
+    left: 58%;
+    transform: translateX(-57.14%) scale(0.8);
+    transform-origin: 57.14% 100%;
+  }
+  .cal-logo {
+    left: 32px;
+    top: 20px;
+    width: 220px;
+  }
+  .word {
+    --size: clamp(96px, 13vw, 172px);
+    left: 36px;
+    top: 102px;
+    font-size: calc(var(--size) * 5 / var(--n));
+    line-height: var(--size);
+  }
+  .year {
+    right: 28px;
+    top: 24px;
+    font-size: 28px;
+  }
+  .wrap {
+    padding-top: 18px;
+  }
+  .cal-live {
+    justify-content: flex-start;
+  }
+  .cal-row {
+    margin-right: -12px;
+  }
+  .cal-head span[role='columnheader'] {
+    padding-left: 6px;
+    text-align: left;
+  }
+  .cal-cell {
+    min-height: 122px;
+    margin-right: 12px;
+  }
+  .cal-day {
+    margin-left: 6px;
+    font-size: 29px;
+  }
+  .cal-slots {
+    align-items: flex-start;
+  }
+  .cal-slot {
+    padding: 2px 6px;
+  }
+}
+@media (min-width: 1000px) {
+  .hero::after {
+    transform: translateX(-57.14%);
+  }
+}

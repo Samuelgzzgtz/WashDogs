@@ -1,0 +1,164 @@
+/* Amanecer en el Cerro: el Cerro de la Silla al salir el sol. */
+:root {
+  --cal-bg: #fbf6ec;
+  --cal-ink: #173f52;
+  --cal-line: #d9dfd9;
+  --cal-soft: #4b6470;
+  --cal-title: 'Big Shoulders Display', Impact, sans-serif;
+}
+.hero {
+  height: 312px;
+  overflow: hidden;
+  background: linear-gradient(#1d4d66 0%, #4f8496 34%, #e9b48b 64%, #ffdfae 80%);
+}
+/* El sol va detrás del nombre del mes; el cerro, delante. */
+.hero::before,
+.hero::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  width: 2400px;
+  height: 420px;
+  transform: translateX(-53%) scale(0.54);
+  transform-origin: 53% 100%;
+  background: url(/estilos/cerro-cielo.svg) center / 1200px 100% no-repeat;
+}
+.hero::after {
+  z-index: 2;
+  background: url(/estilos/cerro.svg) center / 100% 100% no-repeat;
+}
+.cal-logo {
+  position: absolute;
+  z-index: 3;
+  left: 14px;
+  top: 12px;
+  width: 112px;
+  filter: brightness(0) invert(1);
+}
+.word {
+  position: absolute;
+  z-index: 1;
+  inset: 50px 0 auto;
+  text-align: center;
+  text-transform: uppercase;
+  font: 800 calc(118px * 5 / var(--n)) / 118px var(--cal-title);
+  letter-spacing: 0.05em;
+  text-indent: 0.05em;
+  color: #fff7e8;
+}
+.year {
+  position: absolute;
+  z-index: 3;
+  right: 6px;
+  top: 8px;
+  color: #fff4df;
+  font: 800 21px/1 var(--cal-title);
+  letter-spacing: 0.06em;
+}
+.wrap {
+  margin-top: 12px;
+}
+.cal-table,
+.cal-row {
+  gap: 0;
+}
+.cal-head span[role='columnheader'] {
+  background: none;
+  color: var(--cal-ink);
+  border-bottom: 2.5px solid var(--cal-ink);
+}
+.cal-cell {
+  border: 0;
+  border-bottom: 1px solid #d5dbd5;
+  border-right: 1px solid #e6e6dc;
+}
+.cal-cell:last-child {
+  border-right: 0;
+}
+.cal-cell:nth-child(6):not(.outside) {
+  background: #fdeed5;
+}
+.cal-day {
+  align-self: flex-start;
+  margin-left: 5px;
+  padding: 0;
+  font: 800 19px/1.1 var(--cal-title);
+}
+.cal-cell.today .cal-day {
+  box-shadow: 0 3px 0 #e2573f;
+}
+.cal-slot.taken {
+  color: #6d8089;
+  font-weight: 500;
+}
+.cal-slot.taken::after {
+  left: 2px;
+  right: 2px;
+  height: 1.8px;
+  border-radius: 2px;
+  background: #e2573f;
+  opacity: 0.9;
+  transform: rotate(-5deg);
+}
+@media (min-width: 520px) {
+  .hero {
+    height: 350px;
+  }
+  .hero::before,
+  .hero::after {
+    transform: translateX(-50%) scale(0.64);
+    transform-origin: 50% 100%;
+  }
+}
+@media (min-width: 720px) {
+  .hero {
+    height: 530px;
+  }
+  .hero::before,
+  .hero::after {
+    transform: translateX(-50%);
+  }
+  .cal-logo {
+    left: 36px;
+    top: 22px;
+    width: 170px;
+  }
+  .word {
+    top: 82px;
+    font-size: calc(190px * 5 / var(--n));
+    line-height: 190px;
+  }
+  .year {
+    right: 32px;
+    top: 26px;
+    font-size: 36px;
+  }
+  .wrap {
+    margin-top: 20px;
+  }
+  .cal-day {
+    margin-left: 8px;
+    font-size: 29px;
+  }
+  .cal-cell {
+    min-height: 128px;
+  }
+  .cal-slot {
+    padding: 2px 6px;
+  }
+}
+@media (min-width: 1000px) {
+  .hero {
+    height: 520px;
+  }
+  .cal-logo {
+    width: 220px;
+  }
+  .word {
+    top: 22px;
+    --size: min(250px, 20.4vw);
+    font-size: calc(var(--size) * 5 / var(--n));
+    line-height: 250px;
+  }
+}

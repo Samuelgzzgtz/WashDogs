@@ -27,7 +27,7 @@ import {
   chatLink,
   linkTarget,
 } from '../domain'
-import { appointmentForSlot, slotLabel } from '../schedule'
+import { appointmentForSlot, slotLabel, type Weekly } from '../schedule'
 import { WeekSchedule, type PickedSlot } from './WeekSchedule'
 
 export function Clients({
@@ -200,6 +200,7 @@ export function Clients({
         <ClientForm
           client={editing === 'new' ? undefined : editing}
           closedDays={data.closedDays}
+          weekly={data.weekly}
           clients={data.clients}
           appointments={data.appointments}
           uid={uid}
@@ -263,6 +264,7 @@ export function ClientForm({
   initialSlot = null,
   replaceAppointmentId,
   closedDays = [],
+  weekly,
   onSaved,
   close,
 }: {
@@ -278,6 +280,7 @@ export function ClientForm({
   replaceAppointmentId?: string
   /** Días en que no se trabaja (no se ofrecen horarios). */
   closedDays?: readonly string[]
+  weekly: Weekly
   /** Se llama al guardar un cliente nuevo junto con su cita. */
   onSaved?: () => void
   close: () => void
@@ -591,6 +594,7 @@ export function ClientForm({
               </p>
               <WeekSchedule
                 closedDays={closedDays}
+                weekly={weekly}
                 appointments={appointments}
                 clients={clients}
                 date={weekDate}

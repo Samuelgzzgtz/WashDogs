@@ -25,7 +25,16 @@
       ]
     },
     {
-      "source": "/(app.js|decor.js|styles.css)",
+      "source": "/estilos/(.*).svg",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; style-src 'unsafe-inline'"
+        }
+      ]
+    },
+    {
+      "source": "/(app.js|decor.js|styles.css|estilos/.*)",
       "headers": [
         {
           "key": "Cache-Control",

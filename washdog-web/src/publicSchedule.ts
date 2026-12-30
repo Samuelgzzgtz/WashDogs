@@ -7,6 +7,20 @@ import { slotLabel, type Slot } from "./schedule.js";
  */
 export const PUBLIC_SCHEDULE_URL = "https://horarios-washdog.vercel.app/agenda";
 
+/** Estilos de la página: cada id es un archivo en washdog-horario/public/estilos. */
+export const PAGE_STYLES = [
+  { id: "clasico", name: "Clásico" },
+  { id: "cerro", name: "Amanecer en el Cerro" },
+  { id: "espuma", name: "Baño calientito" },
+  { id: "rosca", name: "Rosca de Reyes" },
+  { id: "linea", name: "Una sola línea" },
+] as const;
+export const DEFAULT_STYLE = "clasico";
+
+/** Supabase dice así que la tabla no existe (la migración todavía no se aplica). */
+export const isMissingTable = (error: { code?: string } | null) =>
+  error?.code === "PGRST205" || error?.code === "42P01";
+
 /** Marca de las solicitudes que llegan desde la página pública (bot_alerts.customer_name). */
 export const PAGE_SOURCE = "Página de horarios";
 

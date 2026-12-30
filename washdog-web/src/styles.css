@@ -2539,3 +2539,93 @@ button.appointment-info:focus-visible {
 .slot-chip.taken:disabled {
   text-decoration: line-through;
 }
+
+/* ---------- Editor del calendario (horas y estilo) ---------- */
+.calendar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.day-tabs {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-bottom: 16px;
+}
+.day-tabs .slot-chip {
+  padding: 8px 0;
+  font-size: 13px;
+}
+.hour-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr 44px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.hour-row input {
+  min-width: 0;
+  padding-inline: 12px;
+}
+/* Sin el relojito cabe "03:30 PM" completo en el teléfono; el campo se toca igual. */
+.hour-row input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+.style-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  align-items: start;
+  gap: 14px 10px;
+}
+.style-option {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.style-option img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  outline: 1px solid var(--line);
+}
+.style-option[aria-pressed='true'] img {
+  outline: 3px solid var(--green);
+  outline-offset: 2px;
+}
+.style-option small {
+  display: block;
+  color: var(--muted);
+  font-weight: 500;
+}
+.style-actions {
+  position: sticky;
+  bottom: -28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 18px -28px -28px;
+  padding: 14px 28px 22px;
+  background: #faf6f0;
+  border-top: 1px solid var(--line);
+}
+.style-actions .error {
+  flex-basis: 100%;
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .style-actions {
+    bottom: -23px;
+    margin: 18px -23px -23px;
+    padding: 12px 23px 18px;
+  }
+}

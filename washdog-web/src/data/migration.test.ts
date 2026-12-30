@@ -16,6 +16,7 @@ const migration = [
   "20261128000000_payment_method.sql",
   "20261205000000_closed_days.sql",
   "20261212000000_held_appointments.sql",
+  "20261230000000_schedule_settings.sql",
 ]
   .map((file) =>
     readFileSync(
@@ -777,5 +778,26 @@ describe("días cerrados", () => {
     await expect(
       db.query("insert into public.closed_days(user_id,date) values ($1,'24/12/2026')", [owner]),
     ).rejects.toThrow();
+  });
+});
+
+describe("ajustes del calendario", () => {
+  it("cada cuenta guarda solo lo suyo, y guardar el estilo no borra las horas", async () => {
+    await db.exec("reset role; truncate public.schedule_settings;");
+    await asUser(owner);
+    const save = (columns: string, value: string) =>
+      db.query(
+        `insert into public.schedule_settings(user_id,${columns}) values ($1,$2) on conflict (user_id) do update set ${columns} = excluded.${columns}`,
+        [owner, value],
+      );
+    await save("weekly", '{"0":[]}');
+    await save("style", "espuma");
+    expect((await db.query("select style, weekly from public.schedule_settings")).rows).toEqual([
+      { style: "espuma", weekly: { "0": [] } },
+    ]);
+    await expect(save("style", "../otro")).rejects.toThrow();
+    await asUser(other);
+    expect((await db.query("select style from public.schedule_settings")).rows).toEqual([]);
+    await expect(save("style", "cerro")).rejects.toThrow();
   });
 });

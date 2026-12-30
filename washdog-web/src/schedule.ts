@@ -19,11 +19,11 @@ const weekday = [
   slot("18:30", 90),
 ];
 
-/**
- * Horarios de siempre (calendario semanal de Washdog), por día de la semana
- * según Date.getDay(): 0 domingo … 6 sábado. Para cambiar los horarios basta editar esto.
- */
-export const weeklySlots: Record<number, Slot[]> = {
+/** Horarios por día de la semana según Date.getDay(): 0 domingo … 6 sábado. */
+export type Weekly = Record<number, Slot[]>;
+
+/** Horarios de siempre: los que valen hasta que se cambian en la pantalla Horario. */
+export const weeklySlots: Weekly = {
   0: [],
   1: weekday,
   2: weekday,
@@ -40,16 +40,60 @@ export const weeklySlots: Record<number, Slot[]> = {
 
 const dayOfWeek = (date: string) => new Date(`${date}T12:00:00`).getDay();
 
-export const slotsForDate = (date: string): Slot[] =>
-  weeklySlots[dayOfWeek(date)] ?? [];
+export const slotsForDate = (date: string, weekly: Weekly): Slot[] =>
+  weekly[dayOfWeek(date)] ?? [];
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Por qué no se puede guardar el horario de un día, o null si está bien. Va en orden de hora. */
+export function slotsProblem(slots: readonly Slot[]): string | null {
+  for (const [i, s] of slots.entries()) {
+    if (!TIME.test(s.time) || !TIME.test(s.end)) return "Falta una hora.";
+    if (s.end <= s.time)
+      return `La salida de las ${slotLabel(s.time)} debe ser después de la llegada.`;
+    const next = slots[i + 1];
+    if (next && next.time < s.end)
+      return `Las ${slotLabel(s.time)} y las ${slotLabel(next.time)} se empalman.`;
+  }
+  return null;
+}
+
+export const sortSlots = (slots: readonly Slot[]): Slot[] =>
+  [...slots].sort((a, b) => a.time.localeCompare(b.time));
+
+/** Horario guardado en la base. Sin guardar, o con algo ilegible, valen los de siempre. */
+export function parseWeekly(raw: unknown): Weekly {
+  if (!raw || typeof raw !== "object") return weeklySlots;
+  const saved = raw as Record<string, unknown>;
+  const weekly: Weekly = {};
+  for (let day = 0; day < 7; day++) {
+    const slots = saved[day];
+    if (!Array.isArray(slots)) return weeklySlots;
+    weekly[day] = slots.map((s) => ({ time: String(s?.time), end: String(s?.end) }));
+    if (slotsProblem(weekly[day])) return weeklySlots;
+  }
+  return weekly;
+}
+
+/** Siguiente horario para agregar: pegado al último y con su misma duración. */
+export function nextSlot(slots: readonly Slot[]): Slot {
+  const last = slots.at(-1);
+  if (!last) return slot("10:00", 90);
+  const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  return slot(last.end, minutes(last.end) - minutes(last.time));
+}
 
 /**
  * Junta los horarios elegidos de un día en bloques: los que van seguidos en la
  * tabla de ese día quedan en una sola cita (de la llegada del primero a la
  * salida del último); los sueltos, cada uno aparte. Horas que no existen ese día se ignoran.
  */
-export function groupSlots(date: string, times: readonly string[]): Slot[] {
-  const day = slotsForDate(date);
+export function groupSlots(
+  date: string,
+  times: readonly string[],
+  weekly: Weekly,
+): Slot[] {
+  const day = slotsForDate(date, weekly);
   const blocks: Slot[] = [];
   let last = -2;
   day.forEach((s, i) => {
@@ -99,6 +143,7 @@ export function weekSchedule(
   appointments: Appointment[],
   now = new Date(),
   closedDays: readonly string[] = [],
+  weekly: Weekly = weeklySlots,
 ): DaySchedule[] {
   return Array.from({ length: 7 }, (_, i) => {
     const date = addDays(weekStart, i);
@@ -106,7 +151,7 @@ export function weekSchedule(
       .filter((a) => a.date === date)
       .sort((a, b) => a.time.localeCompare(b.time));
     const closed = closedDays.includes(date);
-    const slots = closed ? [] : slotsForDate(date);
+    const slots = closed ? [] : slotsForDate(date, weekly);
     return {
       date,
       closed,
@@ -184,13 +229,14 @@ export function monthSchedule(
   appointments: Appointment[],
   now = new Date(),
   closedDays: readonly string[] = [],
+  weekly: Weekly = weeklySlots,
 ): MonthDay[][] {
   const first = monthStart(date);
   const month = first.slice(0, 7);
   const weeks: MonthDay[][] = [];
   for (let start = mondayOf(first); start.slice(0, 7) <= month; start = addDays(start, 7)) {
     weeks.push(
-      weekSchedule(start, appointments, now, closedDays).map((day) => ({
+      weekSchedule(start, appointments, now, closedDays, weekly).map((day) => ({
         ...day,
         inMonth: day.date.slice(0, 7) === month,
       })),

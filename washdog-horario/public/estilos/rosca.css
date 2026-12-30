@@ -1,0 +1,169 @@
+/* Rosca de Reyes: papel picado, y una rosquita el 6 de enero. */
+:root {
+  --cal-bg: #fdeccb;
+  --cal-ink: #5a1a1f;
+  --cal-sage: #a81f2d;
+  --cal-line: #ecd5ae;
+  --cal-soft: #75443a;
+  --cal-title: Shrikhand, Georgia, serif;
+}
+.hero {
+  height: 366px;
+}
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 58px;
+  background: url(/estilos/rosca-picado.svg) center / 100% 100% no-repeat;
+  filter: drop-shadow(0 3px 2px #7a3b1626);
+}
+.hero::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 112px;
+  width: 1200px;
+  height: 450px;
+  transform: translateX(-50%) scale(0.47);
+  transform-origin: 50% 0;
+  background: url(/estilos/rosca.svg) center / 100% 100% no-repeat;
+}
+.cal-logo {
+  position: absolute;
+  left: 50%;
+  top: 320px;
+  width: 128px;
+  transform: translateX(-50%);
+}
+.word {
+  position: absolute;
+  inset: 58px 0 auto;
+  text-align: center;
+  font: 400 calc(58px * 6 / max(6, var(--n))) / 58px var(--cal-title);
+  color: #a81f2d;
+}
+.year {
+  position: absolute;
+  z-index: 3;
+  inset: 70px 0 auto;
+  justify-content: space-between;
+  padding: 0 14px;
+  color: #a81f2d;
+}
+/* El año no cabe junto al mes con esta letra; el lector de pantalla sí lo dice. */
+.year span {
+  display: none;
+}
+.wrap {
+  padding-top: 16px;
+}
+.cal-head span[role='columnheader'] {
+  border-radius: 6px;
+}
+.cal-head span[role='columnheader']:nth-child(3n + 2) {
+  background: #2f7a3c;
+}
+.cal-head span[role='columnheader']:nth-child(3n) {
+  background: #b0660a;
+}
+.cal-cell {
+  border-radius: 6px;
+  background: #fffaf0;
+}
+.cal-cell.outside {
+  background: none;
+  border-style: dashed;
+}
+.cal-cell.today {
+  border-color: #a81f2d;
+}
+.cal-slot.taken {
+  color: #8a5b50;
+}
+.cal-slot.taken::after {
+  height: 62%;
+  border-radius: 5px;
+  background: #d8303f;
+  opacity: 0.42;
+  transform: translateY(-50%) rotate(-3deg);
+}
+.cal-cell:nth-child(odd) .cal-slot:nth-child(3n + 2)::after,
+.cal-cell:nth-child(even) .cal-slot:nth-child(3n)::after {
+  background: #3f8f4a;
+}
+.cal-cell:nth-child(odd) .cal-slot:nth-child(3n)::after,
+.cal-cell:nth-child(even) .cal-slot:nth-child(3n + 1)::after {
+  background: #f0a51f;
+  opacity: 0.62;
+}
+[data-date$='-01-06']:not(.outside)::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 22px;
+  height: 18px;
+  background: url(/estilos/rosca-mini.svg) center / contain no-repeat;
+}
+@media (min-width: 720px) {
+  .hero {
+    height: 372px;
+  }
+  .hero::before {
+    height: 92px;
+  }
+  .hero::after {
+    left: 70.5%;
+    top: 92px;
+    transform: translateX(-50%) scale(0.66);
+  }
+  .cal-logo {
+    left: 40px;
+    top: 112px;
+    width: 220px;
+    transform: none;
+  }
+  .word {
+    --size: clamp(88px, 12.5vw, 160px);
+    inset: 196px auto auto 36px;
+    font-size: calc(var(--size) * 5 / var(--n));
+    line-height: var(--size);
+  }
+  .year {
+    inset: 104px 20px auto auto;
+    padding: 0;
+  }
+  .wrap {
+    padding-top: 26px;
+  }
+  .cal-live {
+    justify-content: flex-start;
+  }
+  .cal-head span[role='columnheader'],
+  .cal-cell {
+    border-radius: 9px;
+  }
+  .cal-cell {
+    min-height: 126px;
+  }
+  .cal-slot {
+    padding: 2px 6px;
+  }
+  [data-date$='-01-06']:not(.outside)::before {
+    left: 7px;
+    top: 6px;
+    width: 30px;
+    height: 24px;
+  }
+}
+@media (min-width: 1000px) {
+  .hero {
+    height: 392px;
+  }
+  .hero::after {
+    left: 72%;
+    top: 84px;
+    transform: translateX(-50%) scale(0.79);
+  }
+}

@@ -1,7 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import { defaultSettings, type Database, type Snapshot } from "./types";
+import {
+  defaultScheduleSettings,
+  defaultSettings,
+  type Database,
+  type ScheduleSettings,
+  type Snapshot,
+} from "./types";
 import { missingAppointments, visibleRows } from "../domain";
+import { isMissingTable } from "../publicSchedule";
+import { parseWeekly } from "../schedule";
 
 type TableName = keyof Database["public"]["Tables"];
 export async function loadRows<T extends TableName>(
@@ -12,7 +20,7 @@ export async function loadRows<T extends TableName>(
   const rows: Database["public"]["Tables"][T]["Row"][] = [];
   // PostgREST caps a response at 1,000 rows by default. Stable ordering avoids missing pages.
   const order =
-    table === "user_settings"
+    table === "user_settings" || table === "schedule_settings"
       ? "user_id"
       : table === "closed_days"
         ? "date"
@@ -50,6 +58,7 @@ export async function loadSnapshot(uid: string): Promise<Snapshot> {
     tombstones,
     series,
     closedRows,
+    scheduleRows,
   ] = await Promise.all([
     loadRows("clients", uid),
     loadRows("appointments", uid),
@@ -61,7 +70,14 @@ export async function loadSnapshot(uid: string): Promise<Snapshot> {
     loadRows("appointment_series", uid),
     // Si falla, falla la carga: sin esta lista un día cerrado se vería abierto.
     loadRows("closed_days", uid),
+    // Solo se perdona que la tabla no exista todavía; otra falla sí detiene la carga.
+    loadRows("schedule_settings", uid).catch((error) => {
+      if (isMissingTable(error)) return null;
+      throw error;
+    }),
   ]);
+  const scheduleSettings =
+    scheduleRows && (scheduleRows[0] ?? defaultScheduleSettings(uid));
   const closedDays = closedRows.map((d) => d.date);
   let visibleAppointments = visibleRows(
     appointments,
@@ -95,6 +111,8 @@ export async function loadSnapshot(uid: string): Promise<Snapshot> {
     coinCounts: visibleRows(coinCounts, tombstones, "coin_counts"),
     settings: settings[0] ?? defaultSettings(uid),
     closedDays,
+    weekly: parseWeekly(scheduleSettings?.weekly),
+    scheduleSettings,
   };
 }
 
@@ -186,5 +204,17 @@ export async function setDayClosed(uid: string, date: string, closed: boolean) {
   const { error } = closed
     ? await supabase.from("closed_days").upsert({ user_id: uid, date, note: "", created_at: new Date().toISOString() })
     : await supabase.from("closed_days").delete().eq("user_id", uid).eq("date", date);
+  if (error) throw error;
+}
+
+/** Guarda solo lo que cambió (el estilo o las horas), para no pisar lo otro. */
+export async function saveSchedule(
+  uid: string,
+  change: Partial<Pick<ScheduleSettings, "style" | "weekly">>,
+) {
+  if (!supabase) throw new Error("La app no está conectada.");
+  const { error } = await supabase
+    .from("schedule_settings")
+    .upsert({ user_id: uid, ...change, updated_at: new Date().toISOString() } as never);
   if (error) throw error;
 }

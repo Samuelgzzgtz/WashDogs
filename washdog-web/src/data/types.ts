@@ -1,3 +1,5 @@
+import type { Weekly } from "../schedule";
+
 export type Client = {
   id: string;
   user_id: string;
@@ -111,6 +113,14 @@ export type ClosedDay = {
   note: string;
   created_at: string;
 };
+/** Cómo se ve y qué horas ofrece el calendario. Un renglón por negocio. */
+export type ScheduleSettings = {
+  user_id: string;
+  style: string;
+  /** Null: los horarios de siempre. */
+  weekly: Weekly | null;
+  updated_at: string;
+};
 type Table<Row> = {
   Row: Row;
   Insert: Row;
@@ -131,6 +141,7 @@ export type Database = {
       bot_alerts: Table<ScheduleRequest>;
       push_subscriptions: Table<PushSubscriptionRow>;
       closed_days: Table<ClosedDay>;
+      schedule_settings: Table<ScheduleSettings>;
     };
     Views: { [_ in never]: never };
     Functions: {
@@ -152,7 +163,17 @@ export type Snapshot = {
   settings: Settings;
   /** Fechas ("AAAA-MM-DD") en que no se trabaja. */
   closedDays: string[];
+  /** Horarios que se ofrecen cada día de la semana. */
+  weekly: Weekly;
+  /** Lo guardado en la base; null si falta aplicar la migración y no se puede editar. */
+  scheduleSettings: ScheduleSettings | null;
 };
+export const defaultScheduleSettings = (user_id: string): ScheduleSettings => ({
+  user_id,
+  style: "clasico",
+  weekly: null,
+  updated_at: "",
+});
 export const defaultSettings = (user_id: string): Settings => ({
   user_id,
   updated_at: "",

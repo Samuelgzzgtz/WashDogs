@@ -54,7 +54,39 @@ function findSlot(date, time) {
   return null;
 }
 
-// Adornos de temporada (solo en diciembre). Posiciones en % para que se acomoden.
+// Estilos de la página: cada uno es estilos/<id>.css. El negocio elige el suyo en
+// la app y llega con los horarios; ?estilo=<id> enseña otro sin cambiarlo.
+const STYLES = ["clasico", "cerro", "espuma", "rosca", "linea"];
+const preview = new URLSearchParams(location.search).get("estilo");
+let style = null;
+function setStyle(id) {
+  const next = [preview, id].find((s) => STYLES.includes(s)) ?? "clasico";
+  if (next === style) return;
+  style = next;
+  const link = $("style");
+  // Aunque el archivo falle, el calendario se tiene que ver.
+  link.onload = link.onerror = () => $("page").classList.add("ready");
+  link.href = `/estilos/${next}.css`;
+  renderDecor();
+}
+
+// El estilo de la última visita, para no esperar la respuesta con la página en blanco.
+function lastStyle() {
+  try {
+    return localStorage.getItem("estilo");
+  } catch {
+    return null; // modo privado
+  }
+}
+function rememberStyle(id) {
+  try {
+    localStorage.setItem("estilo", id ?? "clasico");
+  } catch {
+    /* modo privado */
+  }
+}
+
+// Adornos del estilo clásico (solo en diciembre). Posiciones en % para que se acomoden.
 const DECOR = [
   ["pine", "pine a"], ["pine", "pine b"],
   ["star", "star s1"], ["star", "star s2"], ["star", "star s3"], ["star", "star s4"],
@@ -63,18 +95,28 @@ const DECOR = [
 const art = { pine: dataUri(pine()), star: dataUri(star()), snow: dataUri(snowflake()) };
 let decorFor = null;
 function renderDecor() {
-  const on = isChristmas(month);
+  const on = style === "clasico" && isChristmas(month);
   if (decorFor === on) return;
   decorFor = on;
-  document.body.classList.toggle("navidad", on);
   $("decor").replaceChildren(
     ...(on ? DECOR.map(([kind, cls]) => el("img", { src: art[kind], className: cls, alt: "" })) : []),
   );
 }
 
+function renderTitle() {
+  const [y, m] = month.split("-").map(Number);
+  const name = new Date(y, m - 1, 1).toLocaleDateString("es-MX", { month: "long" });
+  const word = $("word");
+  word.textContent = name.charAt(0).toUpperCase() + name.slice(1);
+  word.setAttribute("aria-label", `${word.textContent} ${y}`);
+  // Los estilos ajustan la letra con esto: "Septiembre" ocupa lo mismo que "Enero".
+  word.style.setProperty("--n", Math.max(5, name.length));
+  $("year").textContent = y;
+}
+
 function render() {
   renderDecor();
-  $("title").textContent = data?.title ?? "Horarios";
+  renderTitle();
   $("prev").disabled = month <= firstMonth;
   $("next").disabled = month >= shift(firstMonth, MAX_MONTHS_AHEAD);
   $("live").classList.toggle("off", failed);
@@ -82,7 +124,7 @@ function render() {
     ? "Sin conexión. Reintentando…"
     : !data
       ? "Cargando horarios…"
-      : "En vivo: lo tachado ya está ocupado. Toca un horario libre para pedirlo.";
+      : "En vivo. Toca un horario libre para pedirlo.";
   grid.classList.toggle("loading", !data);
   grid.setAttribute("aria-busy", String(!data));
   if (!data) return;
@@ -93,8 +135,9 @@ function render() {
       const row = el("div", { className: "cal-row", role: "row" });
       for (const day of week) {
         const cell = el("div", {
-          className: `cal-cell${day.inMonth ? "" : " outside"}${day.date === data.today ? " today" : ""}`,
+          className: `cal-cell${day.inMonth ? "" : " outside"}${day.inMonth && day.date === data.today ? " today" : ""}`,
           role: "gridcell",
+          "data-date": day.date,
         });
         if (day.inMonth) {
           cell.append(el("span", { className: "cal-day" }, String(Number(day.date.slice(-2)))));
@@ -164,8 +207,11 @@ async function load() {
     if (body.month !== month) return; // respuesta vieja de otro mes
     data = body;
     failed = false;
+    setStyle(body.style);
+    rememberStyle(body.style);
   } catch {
     failed = true;
+    setStyle(style);
   }
   render();
 }
@@ -211,4 +257,6 @@ document.addEventListener("visibilitychange", () => {
 });
 
 render();
+if (preview || lastStyle()) setStyle(lastStyle());
+else setTimeout(() => setStyle(style), 2500);
 load();

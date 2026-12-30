@@ -1,9 +1,11 @@
 import { asService, configureWebPush, pushToUser } from "./_push.js";
-import { monthSchedule, slotLabel, weekSchedule } from "../src/schedule.js";
+import { monthSchedule, parseWeekly, slotLabel, weekSchedule } from "../src/schedule.js";
 import {
+  DEFAULT_STYLE,
   PAGE_SOURCE,
   REQUEST_TEMPLATE,
   busyAsAppointments,
+  isMissingTable,
   longDate,
   type BusySlot,
 } from "../src/publicSchedule.js";
@@ -68,6 +70,19 @@ const busySlots = (
     end: a.end_time ? String(a.end_time).slice(0, 5) : "",
   }));
 
+/** Estilo y horas elegidos en la app. Si la tabla aún no existe, los de siempre. */
+async function scheduleSettings(db: NonNullable<ReturnType<typeof asService>>, owner: string) {
+  const { data, error } = await db
+    .from("schedule_settings")
+    .select("style,weekly")
+    .eq("user_id", owner);
+  if (error && !isMissingTable(error)) return null;
+  return {
+    style: String(data?.[0]?.style ?? DEFAULT_STYLE),
+    weekly: parseWeekly(data?.[0]?.weekly),
+  };
+}
+
 export async function GET(request: Request) {
   if (!allowed(request)) return reply({ error: "No autorizado." }, 401);
   const owner = ownerId();
@@ -87,7 +102,7 @@ export async function GET(request: Request) {
   // Semanas completas que cubren el mes (6 días antes y después de sobra).
   const from = iso(new Date(y, m - 1, 1 - 6));
   const to = iso(new Date(y, m, 6));
-  const [{ data, error }, closedRes] = await Promise.all([
+  const [{ data, error }, closedRes, settings] = await Promise.all([
     db
       .from("appointments")
       .select("date,time,end_time")
@@ -95,15 +110,16 @@ export async function GET(request: Request) {
       .gte("date", from)
       .lte("date", to),
     db.from("closed_days").select("date").eq("user_id", owner).gte("date", from).lte("date", to),
+    scheduleSettings(db, owner),
   ]);
-  if (error || closedRes.error)
+  if (error || closedRes.error || !settings)
     return reply({ error: "No se pudo leer el horario." }, 502);
   const closedDays = (closedRes.data ?? []).map((d) => String(d.date));
 
   // monthSchedule compara con la hora local del servidor (UTC): se le pasa la hora
   // de Monterrey como si fuera UTC para que "ya pasó" sea correcto.
   const today = iso(now);
-  const weeks = monthSchedule(`${mes}-01`, busyAsAppointments(busySlots(data)), now, closedDays).map((week) =>
+  const weeks = monthSchedule(`${mes}-01`, busyAsAppointments(busySlots(data)), now, closedDays, settings.weekly).map((week) =>
     week.map((day) => ({
       date: day.date,
       inMonth: day.inMonth,
@@ -127,6 +143,7 @@ export async function GET(request: Request) {
       weeks,
       phone: whatsappNumber(env("WASHDOG_WHATSAPP")),
       template: REQUEST_TEMPLATE,
+      style: settings.style,
     },
     200,
     // La CDN lo sirve hasta 10 s; así muchos clientes a la vez no pegan a la base.
@@ -154,17 +171,18 @@ export async function POST(request: Request) {
   if (date < iso(now) || date > limit)
     return reply({ error: "Ese horario no existe." }, 400);
 
-  const [closed, taken] = await Promise.all([
+  const [closed, taken, settings] = await Promise.all([
     db.from("closed_days").select("date").eq("user_id", owner).eq("date", date),
     db.from("appointments").select("date,time,end_time").eq("user_id", owner).eq("date", date),
+    scheduleSettings(db, owner),
   ]);
   // Sin poder comprobarlo no se dice que está libre.
-  if (closed.error || taken.error)
+  if (closed.error || taken.error || !settings)
     return reply({ error: "No se pudo leer el horario." }, 502);
   if (closed.data?.length) return reply({ ok: false, closed: true });
 
   // Mismo cálculo que el calendario que ve el cliente.
-  const [day] = weekSchedule(date, busyAsAppointments(busySlots(taken.data)), now);
+  const [day] = weekSchedule(date, busyAsAppointments(busySlots(taken.data)), now, [], settings.weekly);
   const cell = day.cells.find((c) => c.slot.time === time);
   if (!cell || cell.past) return reply({ error: "Ese horario no existe." }, 400);
   if (cell.appointment) return reply({ ok: false, taken: true });

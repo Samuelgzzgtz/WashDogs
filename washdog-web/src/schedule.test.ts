@@ -5,10 +5,13 @@ import {
   mondayOf,
   monthSchedule,
   monthStart,
+  nextSlot,
+  parseWeekly,
   shiftMonth,
   slotShort,
   slotLabel,
   slotsForDate,
+  slotsProblem,
   weekSchedule,
   weeklySlots,
 } from "./schedule";
@@ -53,13 +56,13 @@ describe("horario semanal", () => {
     expect(weeklySlots[6][0]).toEqual({ time: "10:00", end: "12:00" });
   });
   it("da los horarios de una fecha según su día de la semana", () => {
-    expect(slotsForDate("2026-11-03").map((s) => s.time)).toEqual([
+    expect(slotsForDate("2026-11-03", weeklySlots).map((s) => s.time)).toEqual([
       "15:30",
       "17:00",
       "18:30",
     ]); // martes
-    expect(slotsForDate("2026-11-08")).toEqual([]); // domingo
-    expect(slotsForDate("2026-11-07")).toHaveLength(4); // sábado
+    expect(slotsForDate("2026-11-08", weeklySlots)).toEqual([]); // domingo
+    expect(slotsForDate("2026-11-07", weeklySlots)).toHaveLength(4); // sábado
   });
 });
 
@@ -258,23 +261,50 @@ describe("días cerrados", () => {
 describe("groupSlots", () => {
   // 2026-12-14 es lunes (3:30, 5:00, 6:30); 2026-12-16 es miércoles (3:30, 5:00, 7:00).
   it("junta horarios seguidos en una sola cita", () => {
-    expect(groupSlots("2026-12-14", ["18:30", "15:30", "17:00"])).toEqual([
+    expect(groupSlots("2026-12-14", ["18:30", "15:30", "17:00"], weeklySlots)).toEqual([
       { time: "15:30", end: "20:00" },
     ]);
   });
   it("deja aparte los que no van seguidos", () => {
-    expect(groupSlots("2026-12-14", ["15:30", "18:30"])).toEqual([
+    expect(groupSlots("2026-12-14", ["15:30", "18:30"], weeklySlots)).toEqual([
       { time: "15:30", end: "17:00" },
       { time: "18:30", end: "20:00" },
     ]);
   });
   it("considera seguidos los contiguos de la tabla aunque haya un hueco de media hora", () => {
-    expect(groupSlots("2026-12-16", ["17:00", "19:00"])).toEqual([
+    expect(groupSlots("2026-12-16", ["17:00", "19:00"], weeklySlots)).toEqual([
       { time: "17:00", end: "20:30" },
     ]);
   });
   it("ignora horas que no existen ese día", () => {
-    expect(groupSlots("2026-12-13", ["15:30"])).toEqual([]);
-    expect(groupSlots("2026-12-14", ["10:00"])).toEqual([]);
+    expect(groupSlots("2026-12-13", ["15:30"], weeklySlots)).toEqual([]);
+    expect(groupSlots("2026-12-14", ["10:00"], weeklySlots)).toEqual([]);
+  });
+});
+
+describe("horas editables", () => {
+  const only = (day: number, ...slots: [string, string][]) => ({
+    ...Object.fromEntries(Array.from({ length: 7 }, (_, i) => [i, [] as unknown[]])),
+    [day]: slots.map(([time, end]) => ({ time, end })),
+  });
+  it("usa las horas guardadas en el calendario", () => {
+    const weekly = parseWeekly(only(0, ["11:00", "12:30"]));
+    const days = weekSchedule("2026-11-02", [], new Date("2026-11-01T00:00:00"), [], weekly);
+    expect(days.map((d) => d.cells.map((c) => c.slot.time))).toEqual([[], [], [], [], [], [], ["11:00"]]);
+  });
+  it("sin horas guardadas, o si no se entienden, quedan las de siempre", () => {
+    for (const raw of [null, undefined, "x", {}, only(1, ["25:00", "26:00"]), only(1, ["10:00", "09:00"])])
+      expect(parseWeekly(raw)).toBe(weeklySlots);
+  });
+  it("explica por qué no se puede guardar", () => {
+    const at = (...slots: [string, string][]) => slotsProblem(slots.map(([time, end]) => ({ time, end })));
+    expect(at(["10:00", "12:00"], ["12:00", "14:00"])).toBeNull();
+    expect(at(["10:00", "12:00"], ["11:30", "14:00"])).toContain("se empalman");
+    expect(at(["12:00", "12:00"])).toContain("después de la llegada");
+    expect(at(["", "12:00"])).toBe("Falta una hora.");
+  });
+  it("agrega la siguiente hora pegada a la última", () => {
+    expect(nextSlot([{ time: "10:00", end: "12:00" }])).toEqual({ time: "12:00", end: "14:00" });
+    expect(nextSlot([])).toEqual({ time: "10:00", end: "11:30" });
   });
 });

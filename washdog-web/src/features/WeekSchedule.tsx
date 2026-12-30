@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Appointment, Client } from '../data/types'
 import { addDays, appointmentClient, isoDate } from '../domain'
-import { mondayOf, slotLabel, weekSchedule, type Slot } from '../schedule'
+import { mondayOf, slotLabel, weekSchedule, type Slot, type Weekly } from '../schedule'
 
 export type PickedSlot = { date: string; slot: Slot }
 
@@ -29,6 +29,7 @@ export function WeekSchedule({
   onOpen,
   wide = false,
   closedDays = [],
+  weekly,
 }: {
   appointments: Appointment[]
   clients: Client[]
@@ -42,10 +43,12 @@ export function WeekSchedule({
   wide?: boolean
   /** Días en que no se trabaja. */
   closedDays?: readonly string[]
+  /** Horarios de cada día de la semana. */
+  weekly: Weekly
 }) {
   const weekStart = mondayOf(date)
   const today = isoDate()
-  const days = weekSchedule(weekStart, appointments, undefined, closedDays)
+  const days = weekSchedule(weekStart, appointments, undefined, closedDays, weekly)
   const busyButton = (a: Appointment, label: string, extra = false) => {
     const client = appointmentClient(a, clients)
     return (

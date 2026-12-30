@@ -6,6 +6,7 @@ import {
   shiftMonth,
   slotLabel,
   slotShort,
+  type Weekly,
 } from '../schedule'
 import type { PickedSlot } from './WeekSchedule'
 
@@ -38,6 +39,7 @@ export function MonthSchedule({
   onDayMenu,
   requested = [],
   closedDays = [],
+  weekly,
 }: {
   appointments: Appointment[]
   clients: Client[]
@@ -52,11 +54,13 @@ export function MonthSchedule({
   onDayMenu?: (date: string) => void
   /** Días en que no se trabaja. */
   closedDays?: readonly string[]
+  /** Horarios de cada día de la semana. */
+  weekly: Weekly
   /** Horarios que alguien pidió desde la página pública (se marcan en ámbar). */
   requested?: { date: string; time: string }[]
 }) {
   const today = isoDate()
-  const weeks = monthSchedule(date, appointments, undefined, closedDays)
+  const weeks = monthSchedule(date, appointments, undefined, closedDays, weekly)
   const days = weeks.flat().filter((d) => d.inMonth)
   const free = days.reduce(
     (n, d) => n + d.cells.filter((c) => !c.appointment && !c.past).length,

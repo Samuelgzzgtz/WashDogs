@@ -3,7 +3,9 @@ import {
   Check,
   Copy,
   CalendarOff,
+  Clock,
   Lock,
+  Palette,
   ExternalLink,
   Share2,
   X,
@@ -18,9 +20,10 @@ import {
 import { answerRequest, useRequests } from '../data/useRequests'
 import { Empty, Modal } from '../components'
 import { HELD_CLIENT, daysSince, findConflict, isoDate } from '../domain'
-import { slotLabel, slotsForDate, type Slot } from '../schedule'
+import { slotLabel, slotsForDate, type Slot, type Weekly } from '../schedule'
 import { PUBLIC_SCHEDULE_URL, longDate } from '../publicSchedule'
 import { MonthSchedule } from './MonthSchedule'
+import { HoursEditor, StylePicker } from './ScheduleEditor'
 import { AppointmentForm } from './AppointmentForm'
 import { useAppointmentActions } from './AppointmentActions'
 import { ClientForm } from './Clients'
@@ -60,8 +63,12 @@ function heldAppointment(id: string, uid: string, date: string, slot: Slot): App
 }
 
 /** La cita que ya ocupa el horario pedido, si alguien lo agendó mientras tanto. */
-function takenBy(request: ScheduleRequest, appointments: Appointment[]) {
-  const slot = slotsForDate(request.requested_date).find(
+function takenBy(
+  request: ScheduleRequest,
+  appointments: Appointment[],
+  weekly: Weekly,
+) {
+  const slot = slotsForDate(request.requested_date, weekly).find(
     (s) => s.time === request.requested_time,
   )
   if (!slot) return undefined
@@ -112,6 +119,7 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
   } | null>(null)
   const actions = useAppointmentActions(data, uid)
   const [dayMenu, setDayMenu] = useState<string | null>(null)
+  const [editing, setEditing] = useState<'horas' | 'estilo' | null>(null)
   const closedDays = data.closedDays
   const upcomingClosed = closedDays.filter((d) => d >= today).sort()
 
@@ -133,7 +141,7 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
   const dismiss = (request: ScheduleRequest) =>
     save.mutate(() => answerRequest(request, 'REJECTED'))
   const slotOf = (request: ScheduleRequest): PickedSlot | null => {
-    const slot = slotsForDate(request.requested_date).find(
+    const slot = slotsForDate(request.requested_date, data.weekly).find(
       (s) => s.time === request.requested_time,
     )
     return slot ? { date: request.requested_date, slot } : null
@@ -216,7 +224,7 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
         ) : (
           <div className="request-list">
             {requests.map((r) => {
-              const taken = takenBy(r, data.appointments)
+              const taken = takenBy(r, data.appointments, data.weekly)
               return (
                 <article className="request-row" key={r.id}>
                   <div>
@@ -225,7 +233,9 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
                     <small>
                       {taken
                         ? `Ya lo ocupa ${taken.pet_name}`
-                        : `Pedido ${sinceLabel(r.created_at)}`}
+                        : slotOf(r)
+                          ? `Pedido ${sinceLabel(r.created_at)}`
+                          : 'Ya quitaste esa hora de tu horario'}
                     </small>
                   </div>
                   <div className="row-actions">
@@ -282,6 +292,24 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
           Toca un horario libre para agendar, una cita para verla o cancelarla, y
           el <strong>número del día</strong> para cerrarlo (vacaciones, festivos).
         </p>
+        <div className="calendar-actions">
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setEditing('horas')}
+          >
+            <Clock size={17} />
+            Cambiar horas
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setEditing('estilo')}
+          >
+            <Palette size={17} />
+            Cambiar estilo
+          </button>
+        </div>
         {upcomingClosed.length > 0 && (
           <div className="closed-chips" aria-label="Días cerrados">
             <CalendarOff size={16} aria-hidden="true" />
@@ -302,6 +330,7 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
         )}
         <MonthSchedule
           closedDays={closedDays}
+          weekly={data.weekly}
           onDayMenu={(d) => {
             save.reset()
             setDayMenu(d)
@@ -343,6 +372,7 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
       {newClient && (
         <ClientForm
           closedDays={closedDays}
+          weekly={data.weekly}
           clients={data.clients}
           appointments={data.appointments}
           uid={uid}
@@ -353,6 +383,12 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
         />
       )}
       {actions.element}
+      {editing === 'horas' && (
+        <HoursEditor data={data} uid={uid} close={() => setEditing(null)} />
+      )}
+      {editing === 'estilo' && (
+        <StylePicker data={data} uid={uid} close={() => setEditing(null)} />
+      )}
       {dayMenu && (() => {
         const isClosed = closedDays.includes(dayMenu)
         const dayAppointments = data.appointments.filter((a) => a.date === dayMenu)

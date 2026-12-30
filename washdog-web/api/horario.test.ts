@@ -4,9 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 process.env.TZ = "UTC";
 
 type Row = Record<string, unknown>;
-const state: { appointments: Row[]; alerts: Row[]; closed: Row[]; inserted: Row[]; pushes: number; failing: string } = {
+const state: { appointments: Row[]; alerts: Row[]; closed: Row[]; settings: Row[]; missing: boolean; inserted: Row[]; pushes: number; failing: string } = {
   appointments: [],
   closed: [],
+  settings: [],
+  missing: false,
   alerts: [],
   inserted: [],
   pushes: 0,
@@ -16,7 +18,7 @@ const state: { appointments: Row[]; alerts: Row[]; closed: Row[]; inserted: Row[
 /** Imitación mínima del cliente de Supabase: filtra con eq/gte y responde como PostgREST. */
 function table(name: string) {
   const rows = () =>
-    name === "appointments" ? state.appointments : name === "closed_days" ? state.closed : state.alerts;
+    name === "appointments" ? state.appointments : name === "closed_days" ? state.closed : name === "schedule_settings" ? state.settings : state.alerts;
   const filters: ((r: Row) => boolean)[] = [];
   let head = false;
   const query = {
@@ -33,6 +35,8 @@ function table(name: string) {
       return { error: null };
     },
     then: (resolve: (v: unknown) => void) => {
+      if (state.missing && name === "schedule_settings")
+        return resolve({ data: null, error: { code: "PGRST205", message: "no existe" } });
       if (state.failing === name) return resolve({ data: null, count: null, error: { message: "caída" } });
       const data = rows().filter((r) => filters.every((f) => f(r)));
       resolve(head ? { count: data.length, error: null } : { data, error: null });
@@ -68,6 +72,8 @@ describe("/api/horario", () => {
     state.appointments = [];
     state.alerts = [];
     state.closed = [];
+    state.settings = [];
+    state.missing = false;
     state.inserted = [];
     state.pushes = 0;
   });
@@ -148,6 +154,25 @@ describe("/api/horario", () => {
     expect(state.inserted).toHaveLength(0);
   });
 
+  it("ofrece las horas y el estilo elegidos en la app", async () => {
+    const weekly = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [i, [] as unknown[]]));
+    weekly[1] = [{ time: "11:00", end: "12:30" }];
+    state.settings = [{ user_id: "owner", style: "espuma", weekly }];
+    const body = await (await get("2026-12")).json();
+    expect(body.style).toBe("espuma");
+    const monday = body.weeks.flat().find((d: { date: string }) => d.date === "2026-12-07");
+    expect(monday.slots.map((s: { time: string }) => s.time)).toEqual(["11:00"]);
+    expect((await post({ date: "2026-12-07", time: "15:30" })).status).toBe(400);
+    expect(await (await post({ date: "2026-12-07", time: "11:00" })).json()).toEqual({ ok: true });
+  });
+
+  it("sin la tabla de ajustes sigue con el estilo clásico y las horas de siempre", async () => {
+    state.missing = true;
+    const body = await (await get("2026-12")).json();
+    expect(body.style).toBe("clasico");
+    expect(await (await post({ date: "2026-12-07", time: "15:30" })).json()).toEqual({ ok: true });
+  });
+
   it("una cita sin hora de salida ocupa una hora, igual que en la app", async () => {
     state.appointments = [{ user_id: "owner", date: "2026-12-07", time: "15:00", end_time: "" }];
     expect(await (await post({ date: "2026-12-07", time: "15:30" })).json()).toEqual({ ok: false, taken: true });
@@ -160,7 +185,7 @@ describe("/api/horario", () => {
     expect(await (await post({ date: "2026-12-07", time: "17:00" })).json()).toEqual({ ok: true });
   });
 
-  it.each(["appointments", "closed_days"])("si no puede leer %s, no dice que está libre", async (name) => {
+  it.each(["appointments", "closed_days", "schedule_settings"])("si no puede leer %s, no dice que está libre", async (name) => {
     state.failing = name;
     expect((await get("2026-12")).status).toBe(502);
     expect((await post({ date: "2026-12-07", time: "15:30" })).status).toBe(502);
