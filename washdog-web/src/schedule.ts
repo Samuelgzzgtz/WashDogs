@@ -1,5 +1,5 @@
 import type { Appointment, Client } from "./data/types";
-import { addDays } from "./domain.js";
+import { addDays, endOf } from "./domain.js";
 
 /** Un horario de atención: hora de llegada y de salida en formato 24 h ("15:30"). */
 export type Slot = { time: string; end: string };
@@ -73,10 +73,6 @@ export function slotLabel(time: string): string {
   return `${hour % 12 || 12}:${time.slice(3, 5)}${suffix}`;
 }
 
-/** Hora de salida de una cita; si no la tiene se asume una hora, igual que al detectar choques. */
-const endOf = (a: Appointment): string =>
-  a.end_time ||
-  `${String(Number(a.time.slice(0, 2)) + 1).padStart(2, "0")}${a.time.slice(2)}`;
 const overlaps = (a: Appointment, s: Slot): boolean =>
   s.time < endOf(a) && s.end > a.time;
 

@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// Como en Vercel: el cálculo de "ya pasó" depende de que el servidor esté en UTC.
+process.env.TZ = "UTC";
+
 type Row = Record<string, unknown>;
-const state: { appointments: Row[]; alerts: Row[]; closed: Row[]; inserted: Row[]; pushes: number } = {
+const state: { appointments: Row[]; alerts: Row[]; closed: Row[]; inserted: Row[]; pushes: number; failing: string } = {
   appointments: [],
   closed: [],
   alerts: [],
   inserted: [],
   pushes: 0,
+  failing: "",
 };
 
 /** Imitación mínima del cliente de Supabase: filtra con eq/gte y responde como PostgREST. */
@@ -29,6 +33,7 @@ function table(name: string) {
       return { error: null };
     },
     then: (resolve: (v: unknown) => void) => {
+      if (state.failing === name) return resolve({ data: null, count: null, error: { message: "caída" } });
       const data = rows().filter((r) => filters.every((f) => f(r)));
       resolve(head ? { count: data.length, error: null } : { data, error: null });
     },
@@ -47,15 +52,19 @@ vi.mock("./_push.js", () => ({
 
 const { POST, GET } = await import("./horario");
 
+const headers = { "x-horario-key": "llave" };
 const post = (body: unknown) =>
-  POST(new Request("https://x/api/horario", { method: "POST", body: JSON.stringify(body) }));
+  POST(new Request("https://x/api/horario", { method: "POST", headers, body: JSON.stringify(body) }));
+const get = (mes: string) => GET(new Request(`https://x/api/horario?mes=${mes}`, { headers }));
 
 describe("/api/horario", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     // Sábado 5 de diciembre de 2026, 8 am en Monterrey.
     vi.setSystemTime(new Date("2026-12-05T14:00:00Z"));
-    process.env.BOT_OWNER_ID = "owner";
+    process.env.SCHEDULE_OWNER_ID = "owner";
+    process.env.HORARIO_PROXY_SECRET = "llave";
+    state.failing = "";
     state.appointments = [];
     state.alerts = [];
     state.closed = [];
@@ -116,7 +125,7 @@ describe("/api/horario", () => {
 
   it("el GET dice libre u ocupado por horario, sin datos del cliente", async () => {
     state.appointments = [{ user_id: "owner", date: "2026-12-07", time: "15:30:00", end_time: "17:00", pet_name: "Lola" }];
-    const body = await (await GET(new Request("https://x/api/horario?mes=2026-12"))).json();
+    const body = await (await get("2026-12")).json();
     expect(body.title).toBe("Diciembre 2026");
     const days = body.weeks.flat();
     const monday = days.find((d: { date: string }) => d.date === "2026-12-07");
@@ -132,24 +141,37 @@ describe("/api/horario", () => {
 
   it("un día cerrado no muestra horarios ni acepta solicitudes", async () => {
     state.closed = [{ user_id: "owner", date: "2026-12-24" }];
-    const body = await (await GET(new Request("https://x/api/horario?mes=2026-12"))).json();
+    const body = await (await get("2026-12")).json();
     const eve = body.weeks.flat().find((d: { date: string }) => d.date === "2026-12-24");
     expect(eve.slots).toEqual([]);
     expect(await (await post({ date: "2026-12-24", time: "15:30" })).json()).toEqual({ ok: false, closed: true });
     expect(state.inserted).toHaveLength(0);
   });
 
-  it("con llave configurada, rechaza a quien no la manda", async () => {
-    process.env.HORARIO_PROXY_SECRET = "llave";
-    try {
-      expect((await GET(new Request("https://x/api/horario?mes=2026-12"))).status).toBe(401);
-      expect((await post({ date: "2026-12-07", time: "15:30" })).status).toBe(401);
-      const ok = await GET(
-        new Request("https://x/api/horario?mes=2026-12", { headers: { "x-horario-key": "llave" } }),
-      );
-      expect(ok.status).toBe(200);
-    } finally {
-      delete process.env.HORARIO_PROXY_SECRET;
-    }
+  it("una cita sin hora de salida ocupa una hora, igual que en la app", async () => {
+    state.appointments = [{ user_id: "owner", date: "2026-12-07", time: "15:00", end_time: "" }];
+    expect(await (await post({ date: "2026-12-07", time: "15:30" })).json()).toEqual({ ok: false, taken: true });
+  });
+
+  it("no acepta un horario de hoy que ya empezó", async () => {
+    // Lunes 7 de diciembre, 4 pm en Monterrey.
+    vi.setSystemTime(new Date("2026-12-07T22:00:00Z"));
+    expect((await post({ date: "2026-12-07", time: "15:30" })).status).toBe(400);
+    expect(await (await post({ date: "2026-12-07", time: "17:00" })).json()).toEqual({ ok: true });
+  });
+
+  it.each(["appointments", "closed_days"])("si no puede leer %s, no dice que está libre", async (name) => {
+    state.failing = name;
+    expect((await get("2026-12")).status).toBe(502);
+    expect((await post({ date: "2026-12-07", time: "15:30" })).status).toBe(502);
+    expect(state.inserted).toHaveLength(0);
+  });
+
+  it("rechaza a quien no manda la llave, y a todos si falta configurarla", async () => {
+    const request = () => new Request("https://x/api/horario?mes=2026-12");
+    expect((await GET(request())).status).toBe(401);
+    delete process.env.HORARIO_PROXY_SECRET;
+    expect((await GET(request())).status).toBe(401);
+    expect((await get("2026-12")).status).toBe(401);
   });
 });

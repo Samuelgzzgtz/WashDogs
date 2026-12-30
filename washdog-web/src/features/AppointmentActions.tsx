@@ -19,6 +19,7 @@ import { deleteRow, errorMessage, saveRow, useSave } from '../data/useData'
 import { supabase } from '../data/supabase'
 import {
   appointmentClient,
+  appointmentIncome,
   chatLink,
   linkTarget,
   isHeld,
@@ -29,14 +30,6 @@ import {
 } from '../domain'
 
 type ActionType = 'delete' | 'complete' | 'stop'
-
-/** Fecha y hora del ingreso al completar: el día de la cita, no el día en que se marcó. */
-export function incomeDateTime(a: Appointment, now = new Date()): string {
-  const today = isoDate(now)
-  const clock = now.toTimeString().slice(0, 5)
-  if (a.date >= today) return `${today}T${clock}`
-  return `${a.date}T${a.end_time || a.time || '12:00'}`
-}
 
 /**
  * Todo lo que se hace con una cita (abrir el chat, confirmar, completar con su
@@ -84,6 +77,8 @@ export function useAppointmentActions(data: Snapshot, uid: string) {
   }
 
   const actionClient = action && appointmentClient(action.a, data.clients)
+  const missingAmount =
+    action?.type === 'complete' && charge.register && !(Number(charge.amount) > 0)
   const cancelNotice =
     action?.type === 'delete' &&
     actionClient &&
@@ -194,6 +189,11 @@ export function useAppointmentActions(data: Snapshot, uid: string) {
                   </Field>
                 </>
               )}
+              {missingAmount && (
+                <p className="muted">
+                  Escribe cuánto cobraste o desmarca el ingreso.
+                </p>
+              )}
             </fieldset>
           )}
           {save.error && (
@@ -217,7 +217,7 @@ export function useAppointmentActions(data: Snapshot, uid: string) {
             </button>
             <button
               className={action.type === 'complete' ? 'primary' : 'primary destructive'}
-              disabled={save.isPending}
+              disabled={save.isPending || missingAmount}
               onClick={() =>
                 save.mutate(
                   async () => {
@@ -225,26 +225,25 @@ export function useAppointmentActions(data: Snapshot, uid: string) {
                     if (action.type === 'delete')
                       await deleteRow('appointments', a.id, uid)
                     else if (action.type === 'complete') {
-                      const amount = Math.round(Number(charge.amount) * 100) / 100
-                      if (charge.register && !(amount > 0))
-                        throw new Error('Escribe cuánto cobraste o desmarca el ingreso.')
+                      // Primero el ingreso: si algo falla, la cita sigue pendiente y
+                      // se nota, en vez de quedar completada sin su cobro.
+                      if (charge.register)
+                        await saveRow(
+                          'transactions',
+                          appointmentIncome(
+                            a,
+                            {
+                              amount: Number(charge.amount),
+                              method: charge.method,
+                            },
+                            actionClient ?? undefined,
+                          ),
+                        )
                       await saveRow('appointments', {
                         ...a,
                         status: 'DONE',
                         updated_at: new Date().toISOString(),
                       })
-                      if (charge.register)
-                        await saveRow('transactions', {
-                          id: crypto.randomUUID(),
-                          user_id: uid,
-                          type: 'IN',
-                          amount,
-                          concept: a.service || 'Baño',
-                          detail: `${actionClient?.pet_name ?? a.pet_name} · ${actionClient?.owner_name ?? a.client_name}`.trim(),
-                          date: incomeDateTime(a),
-                          payment_method: charge.method,
-                          updated_at: new Date().toISOString(),
-                        })
                     } else {
                       const { error } = await supabase!.rpc('washdog_stop_series', {
                         p_series_id: a.series_id!,

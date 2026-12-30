@@ -1,10 +1,11 @@
 import { asService, configureWebPush, pushToUser } from "./_push.js";
-import { monthSchedule, slotLabel, slotsForDate } from "../src/schedule.js";
+import { monthSchedule, slotLabel, weekSchedule } from "../src/schedule.js";
 import {
   PAGE_SOURCE,
   REQUEST_TEMPLATE,
   busyAsAppointments,
   longDate,
+  type BusySlot,
 } from "../src/publicSchedule.js";
 
 /**
@@ -51,11 +52,21 @@ const monthTitle = (mes: string) => {
 /** Solo el sitio de horarios (con la llave compartida) puede usar este endpoint. */
 function allowed(request: Request): boolean {
   const key = env("HORARIO_PROXY_SECRET");
-  return !key || request.headers.get("x-horario-key") === key;
+  return Boolean(key) && request.headers.get("x-horario-key") === key;
 }
 
-/** Monterrey (UTC-6, sin horario de verano). */
+/** Monterrey (UTC-6, sin horario de verano), escrita como si fuera la hora UTC del servidor. */
 const todayMonterrey = () => new Date(Date.now() - 6 * 3600_000);
+
+/** Citas de la base (hora con o sin segundos) a horarios ocupados sin datos del cliente. */
+const busySlots = (
+  rows: { date: unknown; time: unknown; end_time: unknown }[] | null,
+): BusySlot[] =>
+  (rows ?? []).map((a) => ({
+    date: String(a.date),
+    time: String(a.time).slice(0, 5),
+    end: a.end_time ? String(a.end_time).slice(0, 5) : "",
+  }));
 
 export async function GET(request: Request) {
   if (!allowed(request)) return reply({ error: "No autorizado." }, 401);
@@ -85,18 +96,14 @@ export async function GET(request: Request) {
       .lte("date", to),
     db.from("closed_days").select("date").eq("user_id", owner).gte("date", from).lte("date", to),
   ]);
-  if (error) return reply({ error: "No se pudo leer el horario." }, 502);
+  if (error || closedRes.error)
+    return reply({ error: "No se pudo leer el horario." }, 502);
   const closedDays = (closedRes.data ?? []).map((d) => String(d.date));
 
-  const busy = (data ?? []).map((a) => ({
-    date: String(a.date),
-    time: String(a.time).slice(0, 5),
-    end: a.end_time ? String(a.end_time).slice(0, 5) : "",
-  }));
   // monthSchedule compara con la hora local del servidor (UTC): se le pasa la hora
   // de Monterrey como si fuera UTC para que "ya pasó" sea correcto.
   const today = iso(now);
-  const weeks = monthSchedule(`${mes}-01`, busyAsAppointments(busy), now, closedDays).map((week) =>
+  const weeks = monthSchedule(`${mes}-01`, busyAsAppointments(busySlots(data)), now, closedDays).map((week) =>
     week.map((day) => ({
       date: day.date,
       inMonth: day.inMonth,
@@ -141,31 +148,26 @@ export async function POST(request: Request) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time))
     return reply({ error: "Horario inválido." }, 400);
 
-  // Solo horarios reales, futuros y dentro de los meses que muestra la página.
-  const slot = slotsForDate(date).find((s) => s.time === time);
-  const today = iso(todayMonterrey());
-  const limit = iso(new Date(todayMonterrey().getUTCFullYear(), todayMonterrey().getUTCMonth() + 4, 0));
-  if (!slot || date < today || date > limit)
+  // Solo dentro de los meses que muestra la página.
+  const now = todayMonterrey();
+  const limit = iso(new Date(now.getUTCFullYear(), now.getUTCMonth() + 4, 0));
+  if (date < iso(now) || date > limit)
     return reply({ error: "Ese horario no existe." }, 400);
 
-  const { data: closed } = await db
-    .from("closed_days")
-    .select("date")
-    .eq("user_id", owner)
-    .eq("date", date);
-  if (closed?.length) return reply({ ok: false, closed: true });
+  const [closed, taken] = await Promise.all([
+    db.from("closed_days").select("date").eq("user_id", owner).eq("date", date),
+    db.from("appointments").select("date,time,end_time").eq("user_id", owner).eq("date", date),
+  ]);
+  // Sin poder comprobarlo no se dice que está libre.
+  if (closed.error || taken.error)
+    return reply({ error: "No se pudo leer el horario." }, 502);
+  if (closed.data?.length) return reply({ ok: false, closed: true });
 
-  const { data: taken } = await db
-    .from("appointments")
-    .select("time,end_time")
-    .eq("user_id", owner)
-    .eq("date", date);
-  const busy = (taken ?? []).some((a) => {
-    const start = String(a.time).slice(0, 5);
-    const end = a.end_time ? String(a.end_time).slice(0, 5) : start;
-    return slot.time < end && slot.end > start;
-  });
-  if (busy) return reply({ ok: false, taken: true });
+  // Mismo cálculo que el calendario que ve el cliente.
+  const [day] = weekSchedule(date, busyAsAppointments(busySlots(taken.data)), now);
+  const cell = day.cells.find((c) => c.slot.time === time);
+  if (!cell || cell.past) return reply({ error: "Ese horario no existe." }, 400);
+  if (cell.appointment) return reply({ ok: false, taken: true });
 
   // Una sola solicitud pendiente por horario y un tope por hora.
   const hourAgo = new Date(Date.now() - 3600_000).toISOString();

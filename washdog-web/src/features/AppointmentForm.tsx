@@ -9,6 +9,7 @@ import { errorMessage, useSave } from '../data/useData'
 import { supabase } from '../data/supabase'
 import {
   appointmentClient,
+  endOf,
   findConflict,
   isoDate,
   readableDate,
@@ -76,6 +77,7 @@ export function AppointmentForm({
     (c && lastService(c, data.appointments)) ??
     services[0][0]
   const [service, setService] = useState(() => serviceFor(client))
+  const [repeat, setRepeat] = useState('')
 
   // Cita nueva: día y horarios de la tabla elegidos (vacío = hora a mano).
   const [day, setDay] = useState(date)
@@ -84,7 +86,7 @@ export function AppointmentForm({
       ? [preset.time]
       : [],
   )
-  const closedDays = data.closedDays ?? []
+  const closedDays = data.closedDays
   const dayClosed = closedDays.includes(day)
   const today = isoDate()
   const now = new Date().toTimeString().slice(0, 5)
@@ -116,7 +118,7 @@ export function AppointmentForm({
             )
             return
           }
-          const every = Number(form.get('repeat')) || null
+          const every = Number(repeat) || null
           const rowDate = appointment ? String(form.get('date')) : day
           if (
             closedDays.includes(rowDate) &&
@@ -155,7 +157,11 @@ export function AppointmentForm({
                   : null,
               updated_at: new Date().toISOString(),
             }
-            return appointment ? [base] : recurringAppointments(base)
+            if (appointment) return [base]
+            // La primera cita debe caber; de las repeticiones se saltan las ocupadas.
+            return recurringAppointments(base, closedDays).filter(
+              (row, n) => n === 0 || !findConflict(row, data.appointments),
+            )
           })
           if (rows.some((r) => r.end_time <= r.time)) {
             setValidation(
@@ -238,7 +244,7 @@ export function AppointmentForm({
                             date: appointment.date,
                             slot: {
                               time: appointment.time,
-                              end: appointment.end_time || appointment.time,
+                              end: endOf(appointment),
                             },
                           }
                         : blocks[0]
@@ -363,14 +369,23 @@ export function AppointmentForm({
           )}
           {!appointment && (
             <Field label="Repetir">
-              <select name="repeat">
+              <select
+                name="repeat"
+                value={repeat}
+                onChange={(event) => setRepeat(event.target.value)}
+              >
                 <option value="">Una sola vez</option>
                 <option value="7">Cada semana</option>
                 <option value="14">Cada 2 semanas</option>
                 <option value="21">Cada 3 semanas</option>
-                <option value="30">Cada 30 días</option>
+                <option value="28">Cada 4 semanas</option>
               </select>
             </Field>
+          )}
+          {repeat && (
+            <p className="muted">
+              Se saltan los días cerrados y los horarios ya ocupados.
+            </p>
           )}
           {appointment?.series_id && (
             <p className="muted">

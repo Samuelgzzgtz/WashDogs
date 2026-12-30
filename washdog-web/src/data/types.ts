@@ -151,7 +151,7 @@ export type Snapshot = {
   coinCounts: CoinCount[];
   settings: Settings;
   /** Fechas ("AAAA-MM-DD") en que no se trabaja. */
-  closedDays?: string[];
+  closedDays: string[];
 };
 export const defaultSettings = (user_id: string): Settings => ({
   user_id,

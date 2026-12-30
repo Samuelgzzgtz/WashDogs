@@ -3,6 +3,7 @@ import type {
   AppointmentSeries,
   Client,
   CoinCount,
+  PaymentMethod,
   Tombstone,
   Transaction,
 } from "./data/types";
@@ -110,24 +111,28 @@ export function appointmentClient(appointment: Appointment, clients: Client[]) {
   );
 }
 
+/** Hora de salida de una cita; las que no la tienen (Android viejo) duran una hora. */
+export const endOf = (a: Pick<Appointment, "time" | "end_time">): string =>
+  a.end_time ||
+  `${String(Number(a.time.slice(0, 2)) + 1).padStart(2, "0")}${a.time.slice(2)}`;
+
 export function findConflict(
   candidate: Appointment,
   existing: Appointment[],
 ): Appointment | undefined {
-  const end = (a: Appointment) =>
-    a.end_time ||
-    `${String(Number(a.time.slice(0, 2)) + 1).padStart(2, "0")}${a.time.slice(2)}`;
   return existing.find(
     (a) =>
       a.id !== candidate.id &&
       a.date === candidate.date &&
-      candidate.time < end(a) &&
-      end(candidate) > a.time,
+      candidate.time < endOf(a) &&
+      endOf(candidate) > a.time,
   );
 }
 
+/** La cita y sus repeticiones, sin las que caen en un día cerrado. */
 export function recurringAppointments(
   base: Appointment,
+  closedDays: readonly string[],
   through = addDays(base.date, 90),
 ): Appointment[] {
   const interval = base.repeat_every_days;
@@ -138,6 +143,7 @@ export function recurringAppointments(
     date <= through;
     date = addDays(date, interval)
   ) {
+    if (closedDays.includes(date)) continue;
     result.push({
       ...base,
       id: `${base.series_id}@${date}`,
@@ -152,6 +158,7 @@ export function missingAppointments(
   appointments: Appointment[],
   tombstones: Tombstone[],
   series: AppointmentSeries[],
+  closedDays: readonly string[],
   today = isoDate(),
 ): Appointment[] {
   const existingIds = new Set(appointments.map((a) => a.id));
@@ -168,7 +175,7 @@ export function missingAppointments(
   );
   for (const { id, template: base, stopped_at } of series) {
     if (stopped_at || stoppedIds.has(id)) continue;
-    for (const row of recurringAppointments(base, addDays(today, 90))) {
+    for (const row of recurringAppointments(base, closedDays, addDays(today, 90))) {
       if (
         row.date < today ||
         existingIds.has(row.id) ||
@@ -254,6 +261,37 @@ export function totals(transactions: Transaction[], month: string) {
       }),
       { income: 0, expense: 0 },
     );
+}
+
+/** Fecha y hora del ingreso al completar: el día de la cita, no el día en que se marcó. */
+export function incomeDateTime(a: Appointment, now = new Date()): string {
+  const today = isoDate(now);
+  const clock = now.toTimeString().slice(0, 5);
+  if (a.date >= today) return `${today}T${clock}`;
+  return `${a.date}T${a.end_time || a.time || "12:00"}`;
+}
+
+/**
+ * Ingreso de una cita completada. El id sale de la cita: si se reintenta el
+ * guardado o se completa desde dos teléfonos, el cobro queda una sola vez.
+ */
+export function appointmentIncome(
+  a: Appointment,
+  charge: { amount: number; method: PaymentMethod },
+  client?: Client,
+  now = new Date(),
+): Transaction {
+  return {
+    id: `income-${a.id}`,
+    user_id: a.user_id,
+    type: "IN",
+    amount: roundMoney(charge.amount),
+    concept: a.service || "Baño",
+    detail: `${client?.pet_name ?? a.pet_name} · ${client?.owner_name ?? a.client_name}`,
+    date: incomeDateTime(a, now),
+    payment_method: charge.method,
+    updated_at: now.toISOString(),
+  };
 }
 
 /** Etiqueta en español del método de pago; NULL es "Sin método". */
@@ -436,6 +474,7 @@ export function goalContributionTransaction(input: {
   uid: string;
   goalName: string;
   amount: number;
+  method: PaymentMethod;
   now?: Date;
 }): Transaction {
   const now = input.now ?? new Date();
@@ -449,7 +488,7 @@ export function goalContributionTransaction(input: {
     detail: "Aporte a meta · restado de la cuenta principal",
     date: `${isoDate(now)}T${time}`,
     updated_at: now.toISOString(),
-    payment_method: null,
+    payment_method: input.method,
   };
 }
 

@@ -112,7 +112,7 @@ export function ScheduleAdmin({ data, uid }: { data: Snapshot; uid: string }) {
   } | null>(null)
   const actions = useAppointmentActions(data, uid)
   const [dayMenu, setDayMenu] = useState<string | null>(null)
-  const closedDays = data.closedDays ?? []
+  const closedDays = data.closedDays
   const upcomingClosed = closedDays.filter((d) => d >= today).sort()
 
   const accept = (request?: ScheduleRequest) => {

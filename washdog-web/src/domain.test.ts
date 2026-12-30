@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   appointmentClient,
+  appointmentIncome,
   chatLink,
   balanceByPaymentMethod,
   clientsToRemind,
@@ -19,6 +20,7 @@ import {
   goalPercent,
   goalRemaining,
   incomeByPaymentMethod,
+  incomeDateTime,
   missingAppointments,
   parseCoinQuantity,
   paymentMethodLabel,
@@ -101,7 +103,7 @@ describe("agenda y compatibilidad Android", () => {
   it("genera IDs de recurrencia idénticos a Android sin duplicar la cita original", () => {
     const base = { ...appointment, repeat_every_days: 7, series_id: "series" };
     expect(
-      recurringAppointments(base, "2026-11-06").map((a) => [a.id, a.date]),
+      recurringAppointments(base, [], "2026-11-06").map((a) => [a.id, a.date]),
     ).toEqual([
       ["a1", "2026-10-23"],
       ["series@2026-10-30", "2026-10-30"],
@@ -143,7 +145,7 @@ describe("agenda y compatibilidad Android", () => {
     const series = [
       { id: "series", user_id: "u1", template: base, stopped_at: "" },
     ];
-    const missing = missingAppointments(rows, [deleted], series, "2026-10-30");
+    const missing = missingAppointments(rows, [deleted], series, [], "2026-10-30");
     expect(missing[0].id).toBe("series@2026-10-30");
     expect(
       missing.some(
@@ -158,6 +160,7 @@ describe("agenda y compatibilidad Android", () => {
         [...rows, ...missing],
         [deleted],
         series,
+        [],
         "2026-10-30",
       ),
     ).toEqual([]);
@@ -166,6 +169,7 @@ describe("agenda y compatibilidad Android", () => {
         [{ ...base, repeat_every_days: null }],
         [],
         [{ ...series[0], stopped_at: "2026-10-30T10:00:00Z" }],
+        [],
         "2026-10-30",
       ),
     ).toEqual([]);
@@ -174,9 +178,30 @@ describe("agenda y compatibilidad Android", () => {
         rows,
         [{ ...deleted, entity: "appointment_series", entity_id: "series" }],
         series,
+        [],
         "2026-10-30",
       ),
     ).toEqual([]);
+  });
+  it("una serie no agenda en días cerrados, ni al crearla ni al extenderla", () => {
+    const base = {
+      ...appointment,
+      date: "2026-12-18",
+      repeat_every_days: 7,
+      series_id: "series",
+    };
+    const closed = ["2026-12-25", "2027-01-01"];
+    expect(
+      recurringAppointments(base, closed, "2027-01-08").map((a) => a.date),
+    ).toEqual(["2026-12-18", "2027-01-08"]);
+    const missing = missingAppointments(
+      [base],
+      [],
+      [{ id: "series", user_id: "u1", template: base, stopped_at: "" }],
+      closed,
+      "2026-12-18",
+    );
+    expect(missing[0].date).toBe("2027-01-08");
   });
   it("mover una sola ocurrencia no cambia las fechas ni los horarios futuros de la serie", () => {
     const base = { ...appointment, repeat_every_days: 7, series_id: "series" };
@@ -189,7 +214,7 @@ describe("agenda y compatibilidad Android", () => {
       time: "11:00",
       end_time: "12:00",
     };
-    const missing = missingAppointments([edited], [], series, "2026-10-24");
+    const missing = missingAppointments([edited], [], series, [], "2026-10-24");
     expect(missing[0].date).toBe("2026-10-30");
     expect(missing.every((a) => a.time === "09:00")).toBe(true);
     expect(missing.some((a) => a.date === "2026-10-31")).toBe(false);
@@ -396,6 +421,7 @@ describe("aportes a metas y cuenta principal", () => {
       uid: "u",
       goalName: "  Insumos ",
       amount: 150.005,
+      method: "TRANSFER",
       now: new Date(2026, 10, 1, 9, 5),
     });
     expect(expense).toMatchObject({
@@ -404,6 +430,7 @@ describe("aportes a metas y cuenta principal", () => {
       type: "OUT",
       concept: "Aporte a meta: Insumos",
       date: "2026-11-01T09:05",
+      payment_method: "TRANSFER",
     });
     expect(expense.amount).toBe(150.01);
     expect(expense.detail).toContain("cuenta principal");
@@ -521,16 +548,6 @@ describe("método de pago", () => {
     expect(csv).toContain("Efectivo");
     expect(csv).toContain("Sin método");
   });
-  it("el aporte a meta no lleva método de pago", () => {
-    const expense = goalContributionTransaction({
-      id: "t1",
-      uid: "u",
-      goalName: "Insumos",
-      amount: 100,
-      now: new Date(2026, 10, 1, 9, 5),
-    });
-    expect(expense.payment_method).toBeNull();
-  });
 });
 
 describe("balanceByPaymentMethod", () => {
@@ -577,5 +594,36 @@ describe("chatLink", () => {
     expect(link).toContain("package=com.whatsapp.w4b");
     expect(link).toContain("phone=528119431315");
     expect(link).toContain(`S.browser_fallback_url=${encodeURIComponent("https://wa.me/528119431315")}`);
+  });
+});
+
+describe("cobro al completar una cita", () => {
+  const now = new Date(2026, 11, 12, 13, 45);
+  const appt = (date: string) => ({
+    ...appointment,
+    date,
+    time: "15:30",
+    end_time: "17:00",
+  });
+  it("una cita de hoy se cobra con la hora actual", () => {
+    expect(incomeDateTime(appt("2026-12-12"), now)).toBe("2026-12-12T13:45");
+  });
+  it("una cita de otro día se cobra en su fecha, aunque se marque después", () => {
+    expect(incomeDateTime(appt("2026-12-11"), now)).toBe("2026-12-11T17:00");
+  });
+  it("si se completa antes de tiempo, cuenta hoy", () => {
+    expect(incomeDateTime(appt("2026-12-15"), now)).toBe("2026-12-12T13:45");
+  });
+  it("reintentar el cobro de la misma cita no crea otro ingreso", () => {
+    const charge = { amount: 250, method: "CASH" as const };
+    const first = appointmentIncome(appointment, charge, client, now);
+    const retry = appointmentIncome(appointment, charge, client);
+    expect(retry.id).toBe(first.id);
+    expect(first).toMatchObject({
+      type: "IN",
+      amount: 250,
+      payment_method: "CASH",
+      detail: "Luna · Samuel",
+    });
   });
 });

@@ -49,7 +49,7 @@ export async function loadSnapshot(uid: string): Promise<Snapshot> {
     settings,
     tombstones,
     series,
-    closedDays,
+    closedRows,
   ] = await Promise.all([
     loadRows("clients", uid),
     loadRows("appointments", uid),
@@ -59,15 +59,21 @@ export async function loadSnapshot(uid: string): Promise<Snapshot> {
     loadRows("user_settings", uid),
     loadRows("tombstones", uid),
     loadRows("appointment_series", uid),
-    // Si la tabla aún no existe (migración sin aplicar), la app sigue funcionando.
-    loadRows("closed_days", uid).catch(() => []),
+    // Si falla, falla la carga: sin esta lista un día cerrado se vería abierto.
+    loadRows("closed_days", uid),
   ]);
+  const closedDays = closedRows.map((d) => d.date);
   let visibleAppointments = visibleRows(
     appointments,
     tombstones,
     "appointments",
   );
-  const missing = missingAppointments(visibleAppointments, tombstones, series);
+  const missing = missingAppointments(
+    visibleAppointments,
+    tombstones,
+    series,
+    closedDays,
+  );
   if (missing.length) {
     const { error } = await supabase!
       .from("appointments")
@@ -88,7 +94,7 @@ export async function loadSnapshot(uid: string): Promise<Snapshot> {
     goals: visibleRows(goals, tombstones, "goals"),
     coinCounts: visibleRows(coinCounts, tombstones, "coin_counts"),
     settings: settings[0] ?? defaultSettings(uid),
-    closedDays: closedDays.map((d) => d.date),
+    closedDays,
   };
 }
 

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { PiggyBank, Plus, Pencil, Trash2 } from "lucide-react";
 import { Empty, Field, Modal, MoneyInput } from "../components";
 import { deleteRow, errorMessage, saveRow, useSave } from "../data/useData";
-import type { Goal, Snapshot } from "../data/types";
+import type { Goal, PaymentMethod, Snapshot } from "../data/types";
 import {
   cashBalance,
   goalContributionTransaction,
@@ -247,6 +247,7 @@ function ContributionForm({
   close: () => void;
 }) {
   const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<PaymentMethod>("CASH");
   const [problem, setProblem] = useState<string | null>(null);
   // Mismo id al reintentar: el gasto se guarda una sola vez aunque falle la meta.
   const [txId] = useState(() => crypto.randomUUID());
@@ -277,6 +278,7 @@ function ContributionForm({
             uid,
             goalName: goal.name,
             amount: value,
+            method,
           });
           save.mutate(
             async () => {
@@ -299,6 +301,17 @@ function ContributionForm({
               onChange={(event) => setAmount(event.target.value)}
               placeholder="0.00"
             />
+          </Field>
+          <Field label="Sale de">
+            <select
+              value={method}
+              onChange={(event) =>
+                setMethod(event.target.value as PaymentMethod)
+              }
+            >
+              <option value="CASH">Efectivo</option>
+              <option value="TRANSFER">Transferencia (incluye tarjeta)</option>
+            </select>
           </Field>
           <p
             className={`goal-impact ${valid && after < 0 ? "negative" : ""}`}
